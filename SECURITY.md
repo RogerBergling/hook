@@ -51,6 +51,8 @@ bug bounty or guaranteed response SLA. Reports will be reviewed as time allows.
   proxy without additional access control.
 - Data retention or leakage through **backups**.
 - Lack of automatic redaction for secrets in captured traffic.
+- No cross-site cookie harvesting. Browser same-origin policy and `HttpOnly`
+  prevent it; hook logs cookies only from requests actually sent to it.
 - Denial of service against a deliberately open capture endpoint.
 - SAML/JWT signatures are not verified; decoded values are informational only.
 - TLS is terminated by the operator's reverse proxy. Running the admin listener
@@ -104,7 +106,9 @@ bug bounty or guaranteed response SLA. Reports will be reviewed as time allows.
 - Admin exports contain metadata, notes, tags, and session IDs. Per-request raw
   downloads contain the complete captured request, including secrets.
 - The public landing page never queries or displays captured data. It only
-  accepts a demo form post.
+  accepts a demo form post. Its optional cookie checkbox reads
+  `document.cookie` only on explicit user action, only for the hook origin, and
+  cannot access cross-site or `HttpOnly` cookies.
 - The admin UI displays a warning that captured values are sensitive and
   decoded tokens are unverified.
 

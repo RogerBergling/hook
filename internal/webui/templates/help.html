@@ -37,11 +37,12 @@
   <section class="panel">
     <div class="panel-head"><div><h2>Security model</h2><p>What is and is not protected.</p></div></div>
     <ul class="plain-list">
-      <li><strong>Public capture:</strong> every non-<code>/_hook/</code> path and method is accepted and stored. There is no public data viewer.</li>
+      <li><strong>Public capture:</strong> every path and method is accepted and stored. A browser opening <code>GET /</code> with no query gets the landing page (and the visit is still captured); SSO callbacks, webhooks, and non-HTML clients use the normal configured response. There is no public data viewer.</li>
       <li><strong>Admin:</strong> HTTP Basic authentication with a constant-time password check, plus a socket-peer CIDR allowlist. CSRF tokens protect mutations. Bearer <code>ADMIN_API_TOKEN</code>, when set, bypasses CSRF for API use.</li>
       <li><strong>Reverse proxy:</strong> TLS terminates in front of hook. Restrict the admin route at the proxy and keep port 9090 off the public interface. Put the admin listener behind a VPN or SSH tunnel.</li>
       <li><strong>Data at rest:</strong> the SQLite file is created <code>0600</code> inside a <code>0700</code> directory. Full-disk or volume encryption is your responsibility.</li>
       <li><strong>Headers:</strong> captured headers and bodies are never trusted. Admin templates escape all stored data; CSP blocks inline script and external resources.</li>
+      <li><strong>Cookies:</strong> the server records the <code>Cookie</code> header of every incoming request. Browser JavaScript cannot read another origin's cookies or <code>HttpOnly</code> cookies. The public demo only sends <code>document.cookie</code> when the user opts in, and only for the hook origin.</li>
       <li><strong>Secrets:</strong> there is no automatic redaction. Captured SSO traffic can include live tokens. Purge or rotate them after troubleshooting.</li>
     </ul>
   </section>

@@ -175,6 +175,9 @@ func TestPublicPageAndHealth(t *testing.T) {
 	if res.StatusCode != 200 || !strings.Contains(string(body), "swallows everything") {
 		t.Fatalf("public page failed: status=%d", res.StatusCode)
 	}
+	if !strings.Contains(string(body), "include_visible_cookies") {
+		t.Fatalf("public page is missing the opt-in cookie control")
+	}
 	if strings.Contains(string(body), "admin") && strings.Contains(string(body), "captured requests are visible") {
 		// The page is allowed to explain privacy; just ensure it does not embed
 		// an admin link or request data.
@@ -189,5 +192,70 @@ func TestPublicPageAndHealth(t *testing.T) {
 	health.Body.Close()
 	if health.StatusCode != 200 {
 		t.Fatalf("health status=%d", health.StatusCode)
+	}
+}
+
+func TestRootLandingIsCaptured(t *testing.T) {
+	cfg := testConfig(t)
+	ts, st := newTestServer(t, cfg)
+
+	// A browser-like root navigation gets the guide and is still stored.
+	req, _ := http.NewRequest("GET", ts.URL+"/", nil)
+	req.Header.Set("Accept", "text/html,application/xhtml+xml")
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := io.ReadAll(res.Body)
+	res.Body.Close()
+	if res.StatusCode != 200 || !strings.Contains(string(body), "swallows everything") {
+		t.Fatalf("root landing failed: status=%d", res.StatusCode)
+	}
+	if res.Header.Get("X-Hook-Stored") != "true" {
+		t.Fatalf("landing request was not stored")
+	}
+
+	// A callback with a query string is a capture, even for a browser.
+	req, _ = http.NewRequest("GET", ts.URL+"/?code=abc", nil)
+	req.Header.Set("Accept", "text/html")
+	res, err = http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ = io.ReadAll(res.Body)
+	res.Body.Close()
+	if res.StatusCode != 200 || string(body) != "ok\n" {
+		t.Fatalf("root callback response = %d %q", res.StatusCode, body)
+	}
+
+	// A webhook/non-browser root GET is captured and gets the configured response.
+	req, _ = http.NewRequest("GET", ts.URL+"/", nil)
+	req.Header.Set("Accept", "*/*")
+	res, err = http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ = io.ReadAll(res.Body)
+	res.Body.Close()
+	if res.StatusCode != 200 || string(body) != "ok\n" {
+		t.Fatalf("root capture response = %d %q", res.StatusCode, body)
+	}
+
+	// A root POST is captured normally.
+	res, err = http.Post(ts.URL+"/", "application/json", strings.NewReader(`{"root":true}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if res.StatusCode != 200 {
+		t.Fatalf("root POST status=%d", res.StatusCode)
+	}
+
+	rows, total, err := st.ListRequests(context.Background(), model.Filter{Limit: 10})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if total != 4 || len(rows) != 4 {
+		t.Fatalf("expected 4 stored root requests, got %d", total)
 	}
 }

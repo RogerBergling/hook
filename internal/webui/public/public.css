@@ -262,6 +262,8 @@ h1 span {
 }
 .demo-form input[type="checkbox"] { width: auto; accent-color: var(--mint); }
 .demo-form textarea { resize: vertical; min-height: 74px; }
+.micro { margin: -2px 0 2px; color: var(--faint); font-size: 10.5px; line-height: 1.5; }
+.micro code { color: var(--muted); }
 .send {
   margin-top: 4px;
   width: 100%;

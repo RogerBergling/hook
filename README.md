@@ -87,7 +87,7 @@ By default:
 - admin: `http://127.0.0.1:9090` on the host (bound to loopback by Compose)
 - data: Docker volume `hook_hook-data`
 
-Open the public page at `http://<server>:8080/_hook/` (or your public URL).
+Open the public page at `http://<server>:8080/` (or your public URL). The old `/_hook/` alias still works.
 Reach the admin UI through an SSH tunnel or VPN:
 
 ```bash
@@ -121,13 +121,20 @@ default response is `200` with `ok`; configure `CAPTURE_STATUS`,
 expects something else. `OPTIONS` defaults to `204` with permissive CORS
 headers.
 
-### Reserved paths
+### Landing page and reserved paths
+
+A browser opening `GET /` with no query string gets the public landing page. That
+visit is still captured first, but the response is the guide instead of `ok`.
+Every other method/path, and any root request with a query string or a
+non-HTML `Accept` header, is captured and answered normally. This keeps SSO
+callbacks and webhooks on `/` working while giving humans a page at the root.
 
 `/_hook/` and everything below it belongs to the service itself:
 
 | Path | Purpose |
 | --- | --- |
-| `GET /_hook/` | public landing page (no captured data) |
+| `GET /` | public landing page for browser navigations (also captured) |
+| `GET /_hook/` | alias for the landing page (not captured) |
 | `GET /_hook/healthz` | public liveness/readiness check |
 | `GET /_hook/static/*` | public CSS/JS/favicon |
 
@@ -148,6 +155,24 @@ form post. Examples:
 - JWT tokens in `Authorization: Bearer ...`, form fields, JSON, or body text
   are decoded (header/payload/signature presence) for inspection. **Signatures
   are not verified.**
+
+### Browser cookies: what is and is not possible
+
+The server already logs the incoming `Cookie` header on every request. That is
+the reliable way to see cookies for the hook origin, including `HttpOnly`
+cookies.
+
+JavaScript on the public page **cannot** read cookies for another domain
+(OneGate, the SP, your IdP) because of the browser same-origin policy. It also
+cannot read `HttpOnly` cookies at all. The optional checkbox on the demo form
+only adds `document.cookie` — non-`HttpOnly` values for the hook origin — and
+is user-initiated. Cross-site cookie collection would require a browser
+extension, a debugging proxy, or cooperation from the application that owns the
+cookie; hook cannot pull those values out of a visitor's browser.
+
+To capture an OneGate session cookie during a test, make the browser send the
+request through hook (form post, redirect, or proxy), or export the cookie from
+your own browser/devtools and replay it to a hook URL.
 
 ### Returning a redirect instead of `200`
 
@@ -367,7 +392,7 @@ export ADMIN_PASSWORD='local-dev-password-123'
 export DB_PATH=/tmp/hook.db
 export ADMIN_ALLOWED_CIDRS=127.0.0.0/8
 go run .
-# public:  http://localhost:8080/_hook/
+# public:  http://localhost:8080/  (guide at /; capture anywhere)
 # admin:   http://localhost:9090/  (admin / local-dev-password-123)
 ```
 

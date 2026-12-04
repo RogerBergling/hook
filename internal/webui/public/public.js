@@ -51,22 +51,33 @@ if (form && result) {
     event.preventDefault();
     var button = form.querySelector("button[type=submit]");
     var data = new FormData(form);
+    var includeHeader = data.get("include_header") === "yes";
+    var includeCookies = data.get("include_visible_cookies") === "yes";
     var payload = {
       name: String(data.get("name") || ""),
       email: String(data.get("email") || ""),
       message: String(data.get("message") || ""),
-      consent: data.get("consent") === "yes",
       source: "public-page"
     };
+    if (includeCookies) {
+      // Same-origin, non-HttpOnly cookies only. This is user-initiated; the
+      // server already records the Cookie header on every request.
+      payload.visible_cookies = document.cookie;
+      payload.cookie_note = "document.cookie on the hook origin; cross-site and HttpOnly cookies are not readable";
+    }
+    var headers = { "Content-Type": "application/json" };
+    if (includeHeader) {
+      headers["X-Hook-Demo"] = "public-page";
+    }
     button.disabled = true;
     button.textContent = "sending…";
     result.hidden = true;
 
     fetch(form.action, {
       method: "POST",
-      headers: { "Content-Type": "application/json", "X-Hook-Demo": "public-page" },
+      headers: headers,
       body: JSON.stringify(payload),
-      credentials: "omit"
+      credentials: "same-origin"
     }).then(function (response) {
       var requestId = response.headers.get("X-Hook-Request-Id") || "";
       if (!response.ok) {

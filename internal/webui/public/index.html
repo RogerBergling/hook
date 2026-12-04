@@ -44,8 +44,10 @@
           <button class="copy" type="button" data-copy-target="endpoint" aria-label="Copy endpoint">copy</button>
         </div>
         <p class="endpoint-note">
-          Captured requests are visible only to the administrator on the internal
-          admin port. This page never displays other users' traffic.
+          This guide is served at <code>/</code> for browser navigations. Every other
+          method, path, and query string is captured normally. Captured requests are
+          visible only to the administrator on the internal admin port. This page
+          never displays other users' traffic.
         </p>
       </div>
       <div class="methods" aria-label="Supported methods">
@@ -83,7 +85,9 @@
           <label>Name <input name="name" autocomplete="off" placeholder="Ada Lovelace"></label>
           <label>Email <input name="email" type="email" autocomplete="off" placeholder="ada@example.test"></label>
           <label>Message <textarea name="message" rows="3" placeholder="Hello from the public page"></textarea></label>
-          <label class="check"><input type="checkbox" name="consent" value="yes"> Include a cookie and a custom header</label>
+          <label class="check"><input type="checkbox" name="include_header" value="yes"> Include an <code>X-Hook-Demo</code> header</label>
+          <label class="check"><input type="checkbox" name="include_visible_cookies" value="yes"> Include cookies visible to this page</label>
+          <p class="micro">The server already records the <code>Cookie</code> header of every request. This checkbox only adds <code>document.cookie</code> values that JavaScript can read on this hook origin — never OneGate cookies from another domain, and never <code>HttpOnly</code> cookies.</p>
           <button class="send" type="submit">send test request <span aria-hidden="true">→</span></button>
         </form>
         <div id="demo-result" class="result" role="status" aria-live="polite" hidden>

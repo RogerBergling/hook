@@ -70,17 +70,34 @@ func New(cfg config.Config, st *store.Store, log *slog.Logger, hub *events.Hub, 
 
 // ServeHTTP is the outer handler for the capture port.
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if wantsLandingPage(r) {
+		// A browser opening the root gets the public guide. The request itself
+		// is still stored first, and only query-free GET navigations qualify;
+		// SSO callbacks, webhooks, and every other method remain captures.
+		s.capture(w, r, true)
+		return
+	}
 	if r.URL.Path == "/_hook" || strings.HasPrefix(r.URL.Path, "/_hook/") {
 		s.publicMux.ServeHTTP(w, r)
 		return
 	}
-	s.capture(w, r)
+	s.capture(w, r, false)
 }
 
-func (s *Server) capture(w http.ResponseWriter, r *http.Request) {
+func wantsLandingPage(r *http.Request) bool {
+	if r.Method != http.MethodGet || r.URL.Path != "/" || r.URL.RawQuery != "" {
+		return false
+	}
+	return strings.Contains(strings.ToLower(r.Header.Get("Accept")), "text/html")
+}
+
+func (s *Server) capture(w http.ResponseWriter, r *http.Request, landing bool) {
 	start := time.Now()
 	uid := id.New(12)
 	response := s.responseSpec(r)
+	if landing {
+		response = responseSpec{status: http.StatusOK, contentType: "text/html; charset=utf-8"}
+	}
 
 	setCaptureHeaders(w)
 	s.applyCORS(w, r)
@@ -196,6 +213,10 @@ func (s *Server) capture(w http.ResponseWriter, r *http.Request) {
 		SessionID:  req.SessionID,
 	})
 
+	if landing {
+		s.servePage(w, r)
+		return
+	}
 	writeResponse(w, r, response)
 }
 
