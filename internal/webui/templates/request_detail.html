@@ -1,0 +1,188 @@
+{{define "content"}}
+<section class="detail-head">
+  <div class="detail-title">
+    <p class="eyebrow">request #{{.Request.ID}}</p>
+    <h1 class="path-title"><span class="method-inline {{methodcls .Request.Method}}">{{.Request.Method}}</span> <span class="mono">{{.Request.Path}}</span></h1>
+    <p class="sub">
+      <span class="mono">{{.Request.Scheme}}://{{.Request.Host}}{{pathq .Request.Path .Request.RawQuery}}</span><br>
+      {{template "time" .Request.ReceivedAt}} · {{.Request.ClientIP}} · {{.Request.HTTPVersion}}
+    </p>
+  </div>
+  <div class="head-actions">
+    <form method="post" action="/requests/{{.Request.ID}}/star">
+      <input type="hidden" name="csrf" value="{{.CSRF}}">
+      <input type="hidden" name="return_to" value="/requests/{{.Request.ID}}">
+      <input type="hidden" name="starred" value="{{if .Request.Starred}}0{{else}}1{{end}}">
+      <button class="btn {{if .Request.Starred}}starred{{end}}" type="submit">{{if .Request.Starred}}★ starred{{else}}☆ star{{end}}</button>
+    </form>
+    <a class="btn" href="/requests/{{.Request.ID}}/raw">download .http</a>
+    <a class="btn" href="/requests/{{.Request.ID}}/body">download body</a>
+    <form method="post" action="/requests/{{.Request.ID}}/delete" data-confirm="Delete request #{{.Request.ID}}? This cannot be undone.">
+      <input type="hidden" name="csrf" value="{{.CSRF}}">
+      <input type="hidden" name="return_to" value="/requests">
+      <button class="btn danger" type="submit">delete</button>
+    </form>
+  </div>
+</section>
+
+{{if .Request.Error}}<div class="flash error"><strong>Capture warning:</strong> {{.Request.Error}}</div>{{end}}
+
+<div class="tabs" id="detail-tabs" role="tablist" aria-label="Request detail">
+  <button class="tab active" type="button" data-tab="overview">overview</button>
+  <button class="tab" type="button" data-tab="headers">headers <span class="tab-count">{{len .Request.Headers}}</span></button>
+  <button class="tab" type="button" data-tab="params">params <span class="tab-count">{{.FieldCount}}</span></button>
+  <button class="tab" type="button" data-tab="body">body</button>
+  <button class="tab" type="button" data-tab="tokens">tokens <span class="tab-count">{{len .Tokens}}</span></button>
+  <button class="tab" type="button" data-tab="raw">raw</button>
+</div>
+
+<section class="tab-panel active" data-panel="overview">
+  <div class="two-col">
+    <div class="panel">
+      <div class="panel-head"><div><h2>Request</h2><p>Everything the socket and HTTP parser exposed.</p></div></div>
+      <dl class="meta-grid">
+        <div><dt>request ID</dt><dd class="mono">{{.Request.UID}}</dd></div>
+        <div><dt>row ID</dt><dd class="mono">#{{.Request.ID}}</dd></div>
+        <div><dt>received</dt><dd>{{template "time" .Request.ReceivedAt}}</dd></div>
+        <div><dt>duration</dt><dd>{{.Request.DurationMS}} ms</dd></div>
+        <div><dt>client IP</dt><dd><a class="mono" href="/requests?ip={{urlquery .Request.ClientIP}}">{{.Request.ClientIP}}</a></dd></div>
+        <div><dt>socket peer</dt><dd class="mono">{{.Request.RemoteAddr}}{{if .Request.RemotePort}}:{{.Request.RemotePort}}{{end}}</dd></div>
+        <div><dt>method</dt><dd>{{template "method" .Request.Method}}</dd></div>
+        <div><dt>scheme</dt><dd>{{.Request.Scheme}}</dd></div>
+        <div><dt>host</dt><dd class="mono wrap">{{.Request.Host}}</dd></div>
+        <div><dt>path</dt><dd class="mono wrap">{{.Request.Path}}</dd></div>
+        <div class="wide"><dt>query</dt><dd class="mono wrap">{{default .Request.RawQuery "(none)"}}</dd></div>
+        <div><dt>http version</dt><dd>{{.Request.HTTPVersion}}</dd></div>
+        <div><dt>hook response</dt><dd>{{template "status" .Request.Status}} <span class="muted">{{.HTTPStatus}}</span></dd></div>
+        <div><dt>body</dt><dd>{{bytes .Request.BodySize}}{{if .Request.BodyTruncated}} <span class="chip warn">truncated</span>{{end}}</dd></div>
+        <div><dt>content type</dt><dd class="mono wrap">{{default .Request.ContentType "(none)"}}</dd></div>
+        <div><dt>content encoding</dt><dd>{{default .Request.BodyEncoding "(none)"}}</dd></div>
+        <div><dt>content length</dt><dd>{{.Request.ContentLength}}</dd></div>
+        <div><dt>transfer encoding</dt><dd>{{default .Request.TransferEncoding "(none)"}}</dd></div>
+        <div class="wide"><dt>body SHA-256</dt><dd class="mono wrap">{{default .Request.BodySHA256 "(empty)"}}</dd></div>
+        <div><dt>session</dt><dd>{{if .Session}}<a class="mono" href="/sessions/{{.Session.ID}}">{{.Session.ID}}</a>{{else}}<span class="muted">none</span>{{end}}</dd></div>
+        <div><dt>user agent</dt><dd class="mono wrap">{{default .Request.UserAgent "(none)"}}</dd></div>
+        <div><dt>referer</dt><dd class="mono wrap">{{default .Request.Referer "(none)"}}</dd></div>
+        <div><dt>tags</dt><dd>{{if .Request.Tags}}{{range taglist .Request.Tags}}<span class="tag">{{.}}</span>{{end}}{{else}}<span class="muted">none</span>{{end}}</dd></div>
+      </dl>
+    </div>
+
+    <div class="panel">
+      <div class="panel-head"><div><h2>Notes &amp; links</h2><p>Mark this request for later.</p></div></div>
+      <form class="stack" method="post" action="/requests/{{.Request.ID}}/meta">
+        <input type="hidden" name="csrf" value="{{.CSRF}}">
+        <input type="hidden" name="return_to" value="/requests/{{.Request.ID}}">
+        <label class="field">tags <span class="hint">comma separated</span>
+          <input name="tags" value="{{.Request.Tags}}" maxlength="2000" placeholder="onegate, saml, bug">
+        </label>
+        <label class="field">note
+          <textarea name="note" rows="7" maxlength="20000" placeholder="What did this request prove?">{{.Request.Note}}</textarea>
+        </label>
+        <button class="btn primary" type="submit">save note</button>
+      </form>
+      <div class="link-row">
+        <a class="btn" href="/requests?ip={{urlquery .Request.ClientIP}}">all from this IP</a>
+        {{if .Session}}<a class="btn" href="/sessions/{{.Session.ID}}">open session</a>{{end}}
+      </div>
+      {{if .Request.TLS.Version}}
+      <h3 class="minor-head">TLS</h3>
+      <dl class="meta-grid small">
+        <div><dt>version</dt><dd>{{.Request.TLS.Version}}</dd></div>
+        <div><dt>cipher</dt><dd class="mono wrap">{{.Request.TLS.CipherSuite}}</dd></div>
+        <div><dt>server name</dt><dd class="mono wrap">{{default .Request.TLS.ServerName "(none)"}}</dd></div>
+        <div><dt>ALPN</dt><dd>{{default .Request.TLS.NegotiatedProtocol "(none)"}}</dd></div>
+        {{range .Request.TLS.PeerCertificates}}<div class="wide"><dt>client cert</dt><dd class="mono wrap">{{.Subject}}<br>issuer: {{.Issuer}}<br>serial: {{.Serial}}<br>valid: {{timefmt .NotBefore}} → {{timefmt .NotAfter}}</dd></div>{{end}}
+      </dl>
+      {{end}}
+      <h3 class="minor-head">Replay</h3>
+      <div class="copy-block">
+        <button class="btn tiny" type="button" data-copy-target="curl-cmd">copy curl</button>
+        <pre id="curl-cmd">{{.Curl}}</pre>
+      </div>
+      <p class="hint">The replay command is a best-effort reconstruction. Bodies are omitted when compressed, binary, or larger than 64 KiB.</p>
+    </div>
+  </div>
+</section>
+
+<section class="tab-panel" data-panel="headers">
+  <div class="panel">
+    <div class="panel-head"><div><h2>Headers</h2><p>Duplicate values are preserved. Host, Content-Length, and Transfer-Encoding are reconstructed when Go removes them from the header map.</p></div><span class="panel-tag">{{len .Request.Headers}}</span></div>
+    <div class="table-wrap">
+      <table class="data headers">
+        <thead><tr><th>header</th><th>value</th></tr></thead>
+        <tbody>{{range .Request.Headers}}<tr><th class="mono">{{.Name}}</th><td class="mono wrap">{{.Value}}</td></tr>{{end}}</tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<section class="tab-panel" data-panel="params">
+  {{if .Params}}
+    {{range .Params}}
+    <div class="panel">
+      <div class="panel-head"><div><h2>{{.Name}}</h2><p>{{len .Fields}} value{{if ne (len .Fields) 1}}s{{end}}</p></div></div>
+      <div class="table-wrap">
+        <table class="data params">
+          <thead><tr><th>name</th><th>value</th></tr></thead>
+          <tbody>{{range .Fields}}<tr><th class="mono">{{.Name}}</th><td class="mono wrap">{{.Value}}</td></tr>{{end}}</tbody>
+        </table>
+      </div>
+    </div>
+    {{end}}
+  {{else}}
+    <div class="panel empty-state"><span class="empty-mark">◌</span><h3>No parsed parameters</h3><p>Query, form, multipart, JSON, and cookie fields appear here when present.</p></div>
+  {{end}}
+  {{if .Request.Parsed.Files}}
+  <div class="panel">
+    <div class="panel-head"><div><h2>Uploaded files</h2><p>Metadata only; bytes live in the raw body.</p></div></div>
+    <div class="table-wrap"><table class="data"><thead><tr><th>field</th><th>filename</th><th>content type</th><th class="num">size</th></tr></thead><tbody>{{range .Request.Parsed.Files}}<tr><td class="mono">{{.Field}}</td><td class="mono">{{.Name}}</td><td class="mono">{{default .ContentType "(unknown)"}}</td><td class="num">{{bytes .Size}}</td></tr>{{end}}</tbody></table></div>
+  </div>
+  {{end}}
+</section>
+
+<section class="tab-panel" data-panel="body">
+  <div class="panel">
+    <div class="panel-head">
+      <div><h2>Body</h2><p>{{default .Body.Kind "empty"}} · {{bytes .Body.Total}} captured</p></div>
+      <div class="head-actions"><a class="btn tiny" href="/requests/{{.Request.ID}}/body">download raw body</a></div>
+    </div>
+    {{if .Body.Note}}<p class="notice">{{.Body.Note}}</p>{{end}}
+    {{if eq .Body.Kind "multipart"}}
+      <p class="empty">Multipart fields and file metadata are shown in the <a href="#" data-jump-tab="params">params tab</a>. The raw body is available for download.</p>
+    {{else if .Body.Pretty}}
+      <pre class="body-pre">{{.Body.Pretty}}</pre>
+      {{if .Body.Text}}<details class="raw-details"><summary>original captured text</summary><pre class="body-pre muted-pre">{{.Body.Text}}</pre></details>{{end}}
+    {{else if .Body.Text}}
+      <pre class="body-pre">{{.Body.Text}}</pre>
+    {{else if .Body.Hex}}
+      <pre class="body-pre">{{.Body.Hex}}</pre>
+    {{else}}
+      <p class="empty">{{default .Body.Text "(empty body)"}}</p>
+    {{end}}
+  </div>
+</section>
+
+<section class="tab-panel" data-panel="tokens">
+  {{if .Tokens}}
+    {{range .Tokens}}
+    <div class="panel token-card">
+      <div class="panel-head"><div><h2><span class="chip method other">{{.Kind}}</span> {{.Label}}</h2><p>{{.Warning}}</p></div></div>
+      <pre class="body-pre">{{.Decoded}}</pre>
+      <details class="raw-details"><summary>captured value</summary><pre class="body-pre muted-pre">{{.Value}}</pre></details>
+    </div>
+    {{end}}
+  {{else}}
+    <div class="panel empty-state"><span class="empty-mark">◌</span><h3>No tokens or assertions detected</h3><p>JWTs in Authorization headers and token-like fields, Basic credentials, and SAML requests/responses are decoded here automatically. Signatures are never verified.</p></div>
+  {{end}}
+</section>
+
+<section class="tab-panel" data-panel="raw">
+  <div class="panel">
+    <div class="panel-head">
+      <div><h2>Raw request</h2><p>Reconstructed from the captured method, headers, and body{{if .Request.BodyTruncated}} — body was truncated at capture time{{end}}.</p></div>
+      <div class="head-actions"><button class="btn tiny" type="button" data-copy-target="raw-preview">copy</button><a class="btn tiny" href="/requests/{{.Request.ID}}/raw">download .http</a></div>
+    </div>
+    <pre class="body-pre" id="raw-preview">{{.RawPreview}}</pre>
+  </div>
+</section>
+{{end}}

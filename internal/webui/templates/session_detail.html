@@ -1,0 +1,82 @@
+{{define "content"}}
+<section class="page-head">
+  <div>
+    <p class="eyebrow">session</p>
+    <h1 class="mono">{{.Session.ClientIP}}</h1>
+    <p class="sub">{{if .Session.Label}}{{.Session.Label}}{{else}}Unlabelled session{{end}} · {{.Session.RequestCount}} request{{if ne .Session.RequestCount 1}}s{{end}} · first {{template "time" .Session.FirstSeen}} · last {{template "time" .Session.LastSeen}}</p>
+  </div>
+  <div class="head-actions">
+    <a class="btn" href="/requests?session={{.Session.ID}}">filtered request view</a>
+    <a class="btn" href="/sessions">all sessions</a>
+  </div>
+</section>
+
+<div class="two-col session-top">
+  <section class="panel">
+    <div class="panel-head"><div><h2>Session details</h2><p class="mono">{{.Session.ID}}</p></div></div>
+    <dl class="meta-grid">
+      <div><dt>client IP</dt><dd><a class="mono" href="/requests?ip={{urlquery .Session.ClientIP}}">{{.Session.ClientIP}}</a></dd></div>
+      <div><dt>requests</dt><dd>{{.Session.RequestCount}}</dd></div>
+      <div><dt>first seen</dt><dd>{{template "time" .Session.FirstSeen}}</dd></div>
+      <div><dt>last seen</dt><dd>{{template "time" .Session.LastSeen}}</dd></div>
+      <div class="wide"><dt>user agent</dt><dd class="mono wrap">{{default .Session.UserAgent "(empty)"}}</dd></div>
+    </dl>
+    <div class="form-actions">
+      <form method="post" action="/sessions/{{.Session.ID}}/star">
+        <input type="hidden" name="csrf" value="{{.CSRF}}">
+        <input type="hidden" name="return_to" value="/sessions/{{.Session.ID}}">
+        <input type="hidden" name="starred" value="{{if .Session.Starred}}0{{else}}1{{end}}">
+        <button class="btn" type="submit">{{if .Session.Starred}}★ starred — unstar{{else}}☆ star session{{end}}</button>
+      </form>
+      <form method="post" action="/sessions/{{.Session.ID}}/delete" data-confirm="Delete this session and all of its requests? This cannot be undone.">
+        <input type="hidden" name="csrf" value="{{.CSRF}}">
+        <input type="hidden" name="return_to" value="/sessions">
+        <button class="btn danger" type="submit">delete session + requests</button>
+      </form>
+    </div>
+  </section>
+
+  <section class="panel">
+    <div class="panel-head"><div><h2>Label &amp; note</h2><p>Saved for this session only.</p></div></div>
+    <form class="stack" method="post" action="/sessions/{{.Session.ID}}/meta">
+      <input type="hidden" name="csrf" value="{{.CSRF}}">
+      <input type="hidden" name="return_to" value="/sessions/{{.Session.ID}}">
+      <label class="field">label
+        <input name="label" value="{{.Session.Label}}" maxlength="200" placeholder="OneGate login — customer X">
+      </label>
+      <label class="field">note
+        <textarea name="note" rows="5" maxlength="20000" placeholder="What was this flow doing?">{{.Session.Note}}</textarea>
+      </label>
+      <button class="btn primary" type="submit">save session</button>
+    </form>
+  </section>
+</div>
+
+<section class="panel">
+  <div class="panel-head">
+    <div><h2>Requests in this session</h2><p>Oldest first, so the flow reads top to bottom.</p></div>
+    <span class="panel-tag">{{.Pagination.Total}} total</span>
+  </div>
+  {{if .Requests}}
+  <div class="table-wrap">
+    <table class="data compact">
+      <thead><tr><th class="star"></th><th>time</th><th>method</th><th>path</th><th>status</th><th class="num">body</th><th class="num">took</th></tr></thead>
+      <tbody>
+      {{range .Requests}}
+        <tr>
+          <td class="star">{{if .Starred}}<span class="star-on">★</span>{{else}}<span class="star-off">☆</span>{{end}}</td>
+          <td class="nowrap"><a href="/requests/{{.ID}}">{{template "time" .ReceivedAt}}</a></td>
+          <td>{{template "method" .Method}}</td>
+          <td class="pathcell"><a href="/requests/{{.ID}}"><code>{{short (pathq .Path .RawQuery) 90}}</code></a></td>
+          <td>{{template "status" .Status}}</td>
+          <td class="num">{{bytes .BodySize}}</td>
+          <td class="num muted">{{.DurationMS}} ms</td>
+        </tr>
+      {{end}}
+      </tbody>
+    </table>
+  </div>
+  {{template "pagination" .Pagination}}
+  {{else}}<p class="empty">No requests remain in this session.</p>{{end}}
+</section>
+{{end}}

@@ -1,0 +1,11 @@
+{{define "content"}}
+<div class="panel error-page">
+  <p class="eyebrow">error {{.Status}}</p>
+  <h1>{{.Message}}</h1>
+  <p class="sub">The admin listener is fine. The requested action or page could not be completed.</p>
+  <div class="head-actions">
+    <a class="btn primary" href="/">back to dashboard</a>
+    <a class="btn" href="/requests">requests</a>
+  </div>
+</div>
+{{end}}

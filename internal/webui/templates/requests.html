@@ -1,0 +1,154 @@
+{{define "content"}}
+<section class="page-head">
+  <div>
+    <p class="eyebrow">captured traffic</p>
+    <h1>Requests</h1>
+    <p class="sub">{{.Filtered}} matching request{{if ne .Filtered 1}}s{{end}} — search every header, body, field, IP, path, and user agent.</p>
+  </div>
+  <div class="head-actions">
+    <a class="btn" href="{{.ExportCSV}}">export CSV</a>
+    <a class="btn" href="{{.ExportJSON}}">export JSON</a>
+    <a class="btn primary" href="/sessions">sessions</a>
+  </div>
+</section>
+
+<section class="panel filter-panel">
+  <form class="filters" method="get" action="/requests">
+    {{if .Filters.Session}}<input type="hidden" name="session" value="{{.Filters.Session}}">{{end}}
+    <label class="field grow">search
+      <input type="search" name="q" value="{{.Filters.Query}}" placeholder="IP, token, header, body, path, note…" autofocus>
+    </label>
+    <label class="field">client IP
+      <input name="ip" value="{{.Filters.IP}}" placeholder="203.0.113.9" inputmode="text">
+    </label>
+    <label class="field">method
+      <input name="method" value="{{.Filters.Method}}" placeholder="POST" list="methods">
+    </label>
+    <label class="field">status
+      <input name="status" value="{{.Filters.Status}}" placeholder="200" inputmode="numeric">
+    </label>
+    <label class="field">path
+      <input name="path" value="{{.Filters.Path}}" placeholder="/onegate">
+    </label>
+    <label class="field">tag
+      <input name="tag" value="{{.Filters.Tag}}" placeholder="saml">
+    </label>
+    <label class="field">window
+      <select name="since">
+        <option value="" {{if eq .Filters.Since ""}}selected{{end}}>all time</option>
+        <option value="15m" {{if eq .Filters.Since "15m"}}selected{{end}}>15 min</option>
+        <option value="1h" {{if eq .Filters.Since "1h"}}selected{{end}}>1 hour</option>
+        <option value="6h" {{if eq .Filters.Since "6h"}}selected{{end}}>6 hours</option>
+        <option value="24h" {{if eq .Filters.Since "24h"}}selected{{end}}>24 hours</option>
+        <option value="7d" {{if eq .Filters.Since "7d"}}selected{{end}}>7 days</option>
+        <option value="30d" {{if eq .Filters.Since "30d"}}selected{{end}}>30 days</option>
+      </select>
+    </label>
+    <label class="field">from UTC
+      <input type="datetime-local" name="from" value="{{.Filters.From}}">
+    </label>
+    <label class="field">to UTC
+      <input type="datetime-local" name="to" value="{{.Filters.To}}">
+    </label>
+    <label class="field">star
+      <select name="starred">
+        <option value="" {{if eq .Filters.Starred ""}}selected{{end}}>any</option>
+        <option value="1" {{if eq .Filters.Starred "1"}}selected{{end}}>starred</option>
+        <option value="0" {{if eq .Filters.Starred "0"}}selected{{end}}>not starred</option>
+      </select>
+    </label>
+    <label class="field">body
+      <select name="body">
+        <option value="" {{if eq .Filters.Body ""}}selected{{end}}>any</option>
+        <option value="1" {{if eq .Filters.Body "1"}}selected{{end}}>has body</option>
+        <option value="0" {{if eq .Filters.Body "0"}}selected{{end}}>empty</option>
+      </select>
+    </label>
+    <label class="field">sort
+      <select name="sort">
+        <option value="time_desc" {{if eq .Filters.Sort "time_desc"}}selected{{end}}>newest</option>
+        <option value="time_asc" {{if eq .Filters.Sort "time_asc"}}selected{{end}}>oldest</option>
+        <option value="ip_asc" {{if eq .Filters.Sort "ip_asc"}}selected{{end}}>IP A→Z</option>
+        <option value="ip_desc" {{if eq .Filters.Sort "ip_desc"}}selected{{end}}>IP Z→A</option>
+        <option value="size_desc" {{if eq .Filters.Sort "size_desc"}}selected{{end}}>largest body</option>
+        <option value="duration_desc" {{if eq .Filters.Sort "duration_desc"}}selected{{end}}>slowest</option>
+      </select>
+    </label>
+    <label class="field">per page
+      <select name="per">
+        <option value="25" {{if eq .Filters.Per 25}}selected{{end}}>25</option>
+        <option value="50" {{if eq .Filters.Per 50}}selected{{end}}>50</option>
+        <option value="100" {{if eq .Filters.Per 100}}selected{{end}}>100</option>
+        <option value="200" {{if eq .Filters.Per 200}}selected{{end}}>200</option>
+      </select>
+    </label>
+    <div class="filter-actions">
+      <button class="btn primary" type="submit">apply filters</button>
+      <a class="btn" href="/requests">reset</a>
+    </div>
+  </form>
+  <datalist id="methods"><option value="GET"><option value="POST"><option value="PUT"><option value="PATCH"><option value="DELETE"><option value="OPTIONS"><option value="HEAD"></datalist>
+  {{if .Filters.Session}}<p class="filter-note">Filtered to session <a class="mono" href="/sessions/{{.Filters.Session}}">{{.Filters.Session}}</a>. <a href="/requests">clear session filter</a></p>{{end}}
+</section>
+
+{{if .Requests}}
+<form method="post" action="/requests/bulk" id="bulk-form">
+  <input type="hidden" name="csrf" value="{{.CSRF}}">
+  <input type="hidden" name="return_to" value="{{.ReturnTo}}">
+  <div class="bulkbar">
+    <label class="checkline"><input type="checkbox" id="select-all"> select all on page</label>
+    <span class="bulk-count" id="bulk-count">0 selected</span>
+    <div class="bulk-actions">
+      <button class="btn small" type="submit" name="action" value="star">★ star</button>
+      <button class="btn small" type="submit" name="action" value="unstar">☆ unstar</button>
+      <button class="btn small danger" type="submit" name="action" value="delete" data-confirm="Delete the selected requests? This cannot be undone.">delete</button>
+    </div>
+  </div>
+  <div class="table-wrap">
+    <table class="data requests">
+      <thead>
+        <tr>
+          <th class="pick"></th>
+          <th class="star"></th>
+          <th>time</th>
+          <th>client / session</th>
+          <th>method</th>
+          <th>host / path</th>
+          <th>status</th>
+          <th class="num">body</th>
+          <th class="num">took</th>
+        </tr>
+      </thead>
+      <tbody>
+      {{range .Requests}}
+        <tr>
+          <td class="pick"><input type="checkbox" class="row-check" name="ids" value="{{.ID}}" aria-label="Select request {{.ID}}"></td>
+          <td class="star">{{if .Starred}}<span class="star-on" title="Starred">★</span>{{else}}<span class="star-off">☆</span>{{end}}</td>
+          <td class="nowrap"><a href="/requests/{{.ID}}">{{template "time" .ReceivedAt}}</a></td>
+          <td>
+            <a class="mono" href="/requests?ip={{urlquery .ClientIP}}">{{.ClientIP}}</a>
+            {{if .SessionID}}<a class="session-link" href="/sessions/{{.SessionID}}" title="Session {{.SessionID}}">session</a>{{end}}
+          </td>
+          <td>{{template "method" .Method}}</td>
+          <td class="pathcell">
+            <a href="/requests/{{.ID}}" title="{{.Host}}{{pathq .Path .RawQuery}}"><code>{{short .Host 24}}</code><span class="path-text">{{short (pathq .Path .RawQuery) 64}}</span></a>
+            {{if .Tags}}<span class="tagline">{{range taglist .Tags}}<span class="tag">{{.}}</span>{{end}}</span>{{end}}
+          </td>
+          <td>{{template "status" .Status}}</td>
+          <td class="num">{{bytes .BodySize}}</td>
+          <td class="num muted">{{.DurationMS}} ms</td>
+        </tr>
+      {{end}}
+      </tbody>
+    </table>
+  </div>
+</form>
+{{template "pagination" .Pagination}}
+{{else}}
+<div class="panel empty-state">
+  <span class="empty-mark">◌</span>
+  <h3>{{if .HasFilter}}No requests match those filters{{else}}Nothing captured yet{{end}}</h3>
+  <p>{{if .HasFilter}}Try widening the time window or clearing the search. <a href="/requests">reset filters</a>{{else}}Send any HTTP request to the public capture port. It will appear here immediately.{{end}}</p>
+</div>
+{{end}}
+{{end}}

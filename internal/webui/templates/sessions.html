@@ -1,0 +1,79 @@
+{{define "content"}}
+<section class="page-head">
+  <div>
+    <p class="eyebrow">grouped by client</p>
+    <h1>Sessions</h1>
+    <p class="sub">Consecutive requests from the same client IP and user agent are grouped with a gap threshold. Label a flow, mark it, or open the full request list.</p>
+  </div>
+  <div class="head-actions"><a class="btn primary" href="/requests">all requests</a></div>
+</section>
+
+<section class="panel filter-panel">
+  <form class="filters" method="get" action="/sessions">
+    <label class="field grow">search
+      <input type="search" name="q" value="{{.Query}}" placeholder="IP, label, user agent, note…" autofocus>
+    </label>
+    <label class="field">star
+      <select name="starred">
+        <option value="" {{if eq .Starred ""}}selected{{end}}>any</option>
+        <option value="1" {{if eq .Starred "1"}}selected{{end}}>starred</option>
+        <option value="0" {{if eq .Starred "0"}}selected{{end}}>not starred</option>
+      </select>
+    </label>
+    <label class="field">sort
+      <select name="sort">
+        <option value="last_desc" {{if eq .Sort "last_desc"}}selected{{end}}>last seen</option>
+        <option value="last_asc" {{if eq .Sort "last_asc"}}selected{{end}}>oldest activity</option>
+        <option value="first_desc" {{if eq .Sort "first_desc"}}selected{{end}}>first seen</option>
+        <option value="count_desc" {{if eq .Sort "count_desc"}}selected{{end}}>most requests</option>
+        <option value="ip_asc" {{if eq .Sort "ip_asc"}}selected{{end}}>IP A→Z</option>
+        <option value="ip_desc" {{if eq .Sort "ip_desc"}}selected{{end}}>IP Z→A</option>
+      </select>
+    </label>
+    <label class="field">per page
+      <select name="per">
+        <option value="25" {{if eq .Per 25}}selected{{end}}>25</option>
+        <option value="50" {{if eq .Per 50}}selected{{end}}>50</option>
+        <option value="100" {{if eq .Per 100}}selected{{end}}>100</option>
+        <option value="200" {{if eq .Per 200}}selected{{end}}>200</option>
+      </select>
+    </label>
+    <div class="filter-actions">
+      <button class="btn primary" type="submit">apply</button>
+      <a class="btn" href="/sessions">reset</a>
+    </div>
+  </form>
+</section>
+
+{{if .Sessions}}
+<div class="table-wrap panel">
+  <table class="data sessions">
+    <thead><tr><th class="star"></th><th>client</th><th>label / user agent</th><th class="num">requests</th><th>first seen</th><th>last seen</th><th>note</th><th></th></tr></thead>
+    <tbody>
+    {{range .Sessions}}
+      <tr>
+        <td class="star">{{if .Starred}}<span class="star-on">★</span>{{else}}<span class="star-off">☆</span>{{end}}</td>
+        <td><a class="mono" href="/sessions/{{.ID}}">{{.ClientIP}}</a></td>
+        <td>
+          <a class="session-label" href="/sessions/{{.ID}}">{{if .Label}}{{.Label}}{{else}}<span class="muted">unlabelled session</span>{{end}}</a>
+          <span class="ua">{{short .UserAgent 96}}</span>
+        </td>
+        <td class="num"><a href="/requests?session={{.ID}}">{{.RequestCount}}</a></td>
+        <td class="nowrap">{{template "time" .FirstSeen}}</td>
+        <td class="nowrap">{{template "time" .LastSeen}}</td>
+        <td class="note-cell">{{short .Note 48}}</td>
+        <td><a class="btn tiny" href="/sessions/{{.ID}}">open</a></td>
+      </tr>
+    {{end}}
+    </tbody>
+  </table>
+</div>
+{{template "pagination" .Pagination}}
+{{else}}
+<div class="panel empty-state">
+  <span class="empty-mark">◌</span>
+  <h3>{{if .HasFilter}}No sessions match{{else}}No sessions yet{{end}}</h3>
+  <p>Sessions are created automatically when a request is captured.</p>
+</div>
+{{end}}
+{{end}}

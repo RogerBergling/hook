@@ -1,0 +1,73 @@
+{{define "content"}}
+<section class="page-head">
+  <div>
+    <p class="eyebrow">destructive</p>
+    <h1>Purge data</h1>
+    <p class="sub">Delete captured requests permanently. This cannot be undone. Retention settings are shown for context, but this page performs an immediate manual purge.</p>
+  </div>
+</section>
+
+<section class="danger-panel">
+  <div class="danger-mark">⌫</div>
+  <div>
+    <h2>{{.Requests}} request{{if ne .Requests 1}}s{{end}} · {{.Sessions}} session{{if ne .Sessions 1}}s{{end}}</h2>
+    <p>{{bytes .LiveBytes}} live SQLite pages · {{bytes .FileBytes}} on disk. Automatic retention: {{if gt .RetentionDays 0}}{{.RetentionDays}} days{{else}}disabled{{end}}; size cap: {{if gt .MaxDBBytes 0}}{{bytes .MaxDBBytes}}{{else}}disabled{{end}}.</p>
+  </div>
+</section>
+
+<div class="two-col">
+  <section class="panel">
+    <div class="panel-head"><div><h2>Immediate purge</h2><p>Choose exactly what to remove.</p></div></div>
+    <form class="stack" method="post" action="/purge" data-purge-form>
+      <input type="hidden" name="csrf" value="{{.CSRF}}">
+
+      <label class="field">mode
+        <select name="mode" data-purge-mode>
+          <option value="all">everything</option>
+          <option value="older_than">older than N days</option>
+          <option value="ip">one client IP</option>
+        </select>
+      </label>
+
+      <div data-purge-section="older_than" hidden>
+        <label class="field">older than (days)
+          <input name="days" type="number" min="1" max="36500" value="{{.RetentionDays}}" inputmode="numeric">
+        </label>
+        <p class="hint">Deletes requests received before the cutoff. Sessions are updated or removed automatically.</p>
+      </div>
+
+      <div data-purge-section="ip" hidden>
+        <label class="field">client IP
+          <input name="ip" placeholder="203.0.113.9" autocomplete="off">
+        </label>
+        <p class="hint">Deletes all requests where the resolved client IP matches exactly. Use the request list to verify the IP first.</p>
+      </div>
+
+      <div data-purge-section="all">
+        <p class="notice">This removes every captured request, form field, session, and search index entry. The SQLite file is compacted incrementally.</p>
+      </div>
+
+      <label class="checkline"><input type="checkbox" name="clear_audit" value="1"> also clear the admin audit log</label>
+
+      <label class="field">type <code>PURGE</code> to confirm
+        <input name="confirm" placeholder="PURGE" autocomplete="off" spellcheck="false" required>
+      </label>
+
+      <button class="btn danger big" type="submit">permanently delete</button>
+    </form>
+  </section>
+
+  <aside class="panel">
+    <div class="panel-head"><div><h2>Before you purge</h2><p>Exports are metadata only.</p></div></div>
+    <p class="sub">Download what you need first. The JSON/CSV exports contain request metadata, notes, tags, and session IDs; use each request's raw download for exact bodies.</p>
+    <div class="stack">
+      <a class="btn" href="/export?format=json">export all metadata as JSON</a>
+      <a class="btn" href="/export?format=csv">export all metadata as CSV</a>
+      <a class="btn" href="/requests?starred=1">review starred requests</a>
+      <a class="btn" href="/requests">review all requests</a>
+    </div>
+    <h3 class="minor-head">Automatic cleanup</h3>
+    <p class="hint">The retention janitor runs on <code>RETENTION_INTERVAL</code>, deletes requests older than <code>RETENTION_DAYS</code>, then deletes the oldest requests until the live database is under <code>MAX_DB_MB</code>. Set either value to zero to disable that rule.</p>
+  </aside>
+</div>
+{{end}}

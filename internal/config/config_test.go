@@ -1,0 +1,64 @@
+package config
+
+import (
+	"strings"
+	"testing"
+)
+
+func TestLoadValid(t *testing.T) {
+	t.Setenv("ADMIN_PASSWORD", "a-long-test-password")
+	t.Setenv("ADMIN_PASSWORD_FILE", "")
+	t.Setenv("ADMIN_ALLOWED_CIDRS", "127.0.0.0/8")
+	t.Setenv("CAPTURE_ADDR", "127.0.0.1:18081")
+	t.Setenv("ADMIN_ADDR", "127.0.0.1:19091")
+	t.Setenv("DB_PATH", t.TempDir()+"/hook.db")
+	t.Setenv("CAPTURE_LOCATION", "")
+	cfg, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.AdminPassword != "a-long-test-password" || cfg.CaptureStatus != 200 {
+		t.Fatalf("unexpected config: %+v", cfg)
+	}
+	if len(cfg.AdminAllowedCIDRs) != 1 {
+		t.Fatalf("unexpected CIDRs: %+v", cfg.AdminAllowedCIDRs)
+	}
+}
+
+func TestLoadRejectsShortPassword(t *testing.T) {
+	t.Setenv("ADMIN_PASSWORD", "short")
+	t.Setenv("ADMIN_PASSWORD_FILE", "")
+	_, err := Load()
+	if err == nil || !strings.Contains(err.Error(), "at least 12") {
+		t.Fatalf("expected password error, got %v", err)
+	}
+}
+
+func TestLoadRejectsMalformedInteger(t *testing.T) {
+	t.Setenv("ADMIN_PASSWORD", "a-long-test-password")
+	t.Setenv("ADMIN_PASSWORD_FILE", "")
+	t.Setenv("CAPTURE_ADDR", "127.0.0.1:18081")
+	t.Setenv("ADMIN_ADDR", "127.0.0.1:19091")
+	t.Setenv("DB_PATH", t.TempDir()+"/hook.db")
+	t.Setenv("MAX_BODY_BYTES", "not-a-number")
+	if _, err := Load(); err == nil || !strings.Contains(err.Error(), "MAX_BODY_BYTES") {
+		t.Fatalf("expected MAX_BODY_BYTES error, got %v", err)
+	}
+}
+
+func TestLoadRedirectDefaultsTo302(t *testing.T) {
+	t.Setenv("ADMIN_PASSWORD", "a-long-test-password")
+	t.Setenv("ADMIN_PASSWORD_FILE", "")
+	t.Setenv("CAPTURE_ADDR", "127.0.0.1:18081")
+	t.Setenv("ADMIN_ADDR", "127.0.0.1:19091")
+	t.Setenv("DB_PATH", t.TempDir()+"/hook.db")
+	t.Setenv("CAPTURE_LOCATION", "https://example.test/after")
+	t.Setenv("CAPTURE_STATUS", "")
+	cfg, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.CaptureStatus != 302 {
+		t.Fatalf("expected 302, got %d", cfg.CaptureStatus)
+	}
+}

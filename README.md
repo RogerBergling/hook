@@ -1,13 +1,396 @@
 # hook
 
-Webserver that receives everthing for troubleshoot OneGate, Haproxy and all sorts of things
+**A big hole that swallows every HTTP request.** `hook` is a self-hosted capture
+server for troubleshooting OneGate/SSO flows, HAProxy, webhooks, and anything
+else that can speak HTTP. Send it a request and it keeps the method, URL,
+headers, cookies, client IP, raw body, parsed forms, uploads, and timing. A
+separate internal admin listener lets you search, sort, mark, export, delete,
+and purge what was captured.
 
-## Getting started
+> **Sensitive by design.** Captured SSO traffic routinely contains passwords,
+> session cookies, bearer tokens, SAML assertions, and personal data. There is
+> no automatic redaction. Run this on infrastructure you control, terminate
+> TLS in front of it, keep the admin listener private, and purge test data when
+> you are done.
 
-Describe how to install, configure, and run this project here.
+## What it does
 
-## Repository notes
+- Accepts **any method** (`GET`, `POST`, `PUT`, `PATCH`, `DELETE`, `OPTIONS`,
+  `HEAD`, `TRACE`, custom verbs) on **any path**.
+- Stores the raw body up to `MAX_BODY_BYTES`, plus parsed query parameters,
+  URL-encoded forms, multipart fields and file metadata, JSON fields, cookies,
+  headers (with duplicates), and a SHA-256 of the captured body.
+- Resolves the client IP from `X-Forwarded-For` only when the immediate peer is
+  an explicitly trusted proxy.
+- Groups requests into sessions by client IP + user agent with an inactivity
+  gap.
+- Full-text search over method, URL, client IP, headers, fields, cookies, and a
+  configurable prefix of each body. Notes and tags are searchable too.
+- Admin dashboard with activity chart, top clients, top paths, recent requests,
+  storage use, and live capture notifications.
+- Request detail with tabs for headers, params, body, decoded JWTs/SAML/Basic
+  credentials, curl replay, raw `.http` download, and exact body download.
+- Star, note, tag, bulk select, delete, and purge by age, client IP, or
+  everything. Admin mutations are recorded in an audit log.
+- Automatic retention by age and database size. SQLite WAL, FTS5 trigram
+  index, incremental vacuum.
+- Two listeners: public capture and authenticated admin.
+- Public landing page shows **no captured data** — only usage instructions and
+  a harmless test form.
+- Container runs as non-root with a read-only root filesystem, dropped
+  capabilities, and a persistent `/data` volume.
 
-- The default branch is `main`.
-- Local secrets belong in `.env`; only `.env.example` should be committed.
-- Run `git-create` in this directory to verify the repository before pushing.
+## Architecture
+
+```
+                         TLS / reverse proxy
+ Internet / OneGate / Burp          │
+                │                   │
+                ▼                   ▼
+       :8080 public capture    :9090 admin (private)
+       any method, any path    Basic auth + CIDR allowlist
+                │                   │
+                └─────────┬─────────┘
+                          ▼
+                   SQLite (WAL, FTS5)
+                        /data/hook.db
+```
+
+TLS is intentionally terminated by your reverse proxy. `hook` speaks plain HTTP
+on both listeners, matching the intended deployment on a web server with
+HAProxy/Caddy/nginx/Traefik in front.
+
+## Quick start
+
+### 1. Configure
+
+```bash
+cp .env.example .env
+openssl rand -base64 32
+# put the generated value in ADMIN_PASSWORD in .env
+```
+
+`ADMIN_PASSWORD` is required and must be at least 12 characters. The process
+refuses to start without it, rather than exposing an unprotected admin port.
+
+### 2. Run
+
+```bash
+docker compose up -d --build
+# or, if the GHCR image is already available:
+docker compose pull && docker compose up -d
+```
+
+By default:
+
+- capture: `http://<server>:8080`
+- admin: `http://127.0.0.1:9090` on the host (bound to loopback by Compose)
+- data: Docker volume `hook_hook-data`
+
+Open the public page at `http://<server>:8080/_hook/` (or your public URL).
+Reach the admin UI through an SSH tunnel or VPN:
+
+```bash
+ssh -L 9090:127.0.0.1:9090 user@your-server
+# then open http://127.0.0.1:9090
+```
+
+The admin username defaults to `admin`; the password is the value in `.env`.
+
+### 3. Send it something
+
+```bash
+# Any method, any path
+curl -X POST 'http://localhost:8080/onegate/acs' \
+  -H 'Content-Type: application/x-www-form-urlencoded' \
+  --data-urlencode 'SAMLResponse=PHNhbWw+...'
+
+# Burp Suite webhook / JSON
+curl -X POST 'http://localhost:8080/webhook/burp' \
+  -H 'Content-Type: application/json' \
+  -d '{"tool":"burp","alert":"interesting"}'
+
+# Binary or unknown content type
+curl -X PATCH 'http://localhost:8080/whatever?x=1' \
+  -H 'X-Debug: yes' --data-binary @payload.bin
+```
+
+Every response includes `X-Hook-Request-Id` and `X-Hook-Stored: true`. The
+default response is `200` with `ok`; configure `CAPTURE_STATUS`,
+`CAPTURE_BODY`, `CAPTURE_CONTENT_TYPE`, and `CAPTURE_LOCATION` if a sender
+expects something else. `OPTIONS` defaults to `204` with permissive CORS
+headers.
+
+### Reserved paths
+
+`/_hook/` and everything below it belongs to the service itself:
+
+| Path | Purpose |
+| --- | --- |
+| `GET /_hook/` | public landing page (no captured data) |
+| `GET /_hook/healthz` | public liveness/readiness check |
+| `GET /_hook/static/*` | public CSS/JS/favicon |
+
+All other paths are captured, including `/`.
+
+## OneGate / SSO testing
+
+Use the capture URL wherever the flow sends its callback, ACS, redirect URI, or
+form post. Examples:
+
+- SAML HTTP-POST ACS: point the SP's ACS URL at `https://hook.example.com/onegate/acs`.
+  The admin detail view decodes `SAMLRequest`/`SAMLResponse`, pretty-prints the
+  XML, and shows every form field.
+- OIDC redirect: register `https://hook.example.com/callback` as the redirect
+  URI. The `code`, `state`, cookies, and ambient headers are captured.
+- Form fill / login post: post to any path; URL-encoded and multipart fields are
+  parsed and searchable.
+- JWT tokens in `Authorization: Bearer ...`, form fields, JSON, or body text
+  are decoded (header/payload/signature presence) for inspection. **Signatures
+  are not verified.**
+
+### Returning a redirect instead of `200`
+
+For flows that expect the callback to bounce somewhere, set a fixed redirect:
+
+```dotenv
+CAPTURE_STATUS=302
+CAPTURE_LOCATION=https://app.example.test/after-login
+```
+
+Or enable per-request overrides (this creates an open redirect on the capture
+host, so keep it off in production unless you need it):
+
+```dotenv
+ALLOW_RESPONSE_OVERRIDES=true
+```
+
+```text
+https://hook.example.com/callback?__hook_status=302&__hook_location=https://app.example.test/after-login
+```
+
+Only `http`, `https`, and absolute local paths are accepted for redirects.
+
+## Burp Suite webhooks
+
+Configure the Burp extension/webhook URL to any path on the capture listener,
+for example `https://hook.example.com/webhook/burp`. JSON, form, multipart, and
+arbitrary byte payloads are accepted. The response is configurable and defaults
+to `200 ok`, which most webhook senders treat as success.
+
+This service captures HTTP(S) only. It is not a DNS/SMTP Collaborator.
+
+## Reverse proxy
+
+Terminate TLS at your proxy and forward to `127.0.0.1:8080` (or the container
+port). If the proxy is the immediate peer, enable trusted forwarding:
+
+```dotenv
+TRUST_PROXY=true
+TRUSTED_PROXY_CIDRS=127.0.0.0/8,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16
+```
+
+### HAProxy
+
+```haproxy
+frontend fe_https
+    bind *:443 ssl crt /etc/ssl/private/hook.pem
+    acl host_hook hdr(host) -i hook.example.com
+    use_backend be_hook if host_hook
+
+backend be_hook
+    server hook 127.0.0.1:8080
+    option forwardfor
+    http-request set-header X-Forwarded-Proto https if { ssl_fc }
+    http-request set-header X-Forwarded-Host %[req.hdr(Host)]
+```
+
+### nginx
+
+```nginx
+location / {
+    proxy_pass http://127.0.0.1:8080;
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_set_header X-Forwarded-Host $host;
+    client_max_body_size 12m;
+}
+```
+
+### Admin exposure
+
+Keep port `9090` off the public interface. Compose binds it to `127.0.0.1` by
+default. If your reverse proxy is another container, set
+`ADMIN_BIND_IP=0.0.0.0` only on an internal Docker network and enforce access at
+the proxy. The admin listener also enforces `ADMIN_ALLOWED_CIDRS` against the
+**socket peer**; it never trusts `X-Forwarded-For` for that decision. A public
+reverse proxy in front of the admin port will therefore appear as a private
+proxy IP and pass the allowlist — restrict the route at the proxy as well.
+
+## Admin application
+
+- **Dashboard**: totals, 24-hour activity, top clients/paths, storage, retention.
+- **Requests**: search, filter by IP/method/status/path/tag/time/star/body,
+  sort by newest/oldest/IP/size/duration, paginate, bulk star/delete, export.
+- **Request detail**: overview, headers, params, body, decoded tokens, raw,
+  notes/tags, replay curl, downloads.
+- **Sessions**: IP + user-agent flows, labels, notes, stars, session delete.
+- **Audit log**: admin mutations (star, note, delete, purge).
+- **Purge**: all data, older than N days, or one client IP, with optional audit
+  wipe and typed confirmation.
+- **Metrics**: Prometheus text at `/metrics` (authenticated).
+- **Health**: `/healthz` and `/readyz` (allowlist applies, no auth).
+
+### API / automation
+
+Set `ADMIN_API_TOKEN` (minimum 24 chars) and use:
+
+```bash
+curl -H 'Authorization: Bearer <token>' https://admin.internal/metrics
+curl -H 'Authorization: Bearer <token>' 'https://admin.internal/export?format=json&ip=203.0.113.9'
+```
+
+Bearer requests skip CSRF. Mutating UI routes still use the browser form and
+CSRF token. The admin UI itself uses HTTP Basic authentication.
+
+## Configuration
+
+All settings are environment variables; see [`.env.example`](.env.example) for
+the complete annotated set. The most important:
+
+| Variable | Default | Description |
+| --- | --- | --- |
+| `ADMIN_PASSWORD` | **required** | Admin password, min 12 chars. `ADMIN_PASSWORD_FILE` is also supported. |
+| `ADMIN_USER` | `admin` | Basic-auth username. |
+| `ADMIN_API_TOKEN` | empty | Optional bearer token for API use. |
+| `ADMIN_ALLOWED_CIDRS` | loopback + private | Socket-peer allowlist for the admin listener. Empty = allow all. |
+| `CAPTURE_ADDR` | `:8080` | Public capture listener. |
+| `ADMIN_ADDR` | `:9090` | Admin listener. |
+| `DB_PATH` | `./data/hook.db` | SQLite path (Compose sets `/data/hook.db`). |
+| `MAX_BODY_BYTES` | `10485760` | Captured body cap; larger bodies are truncated and flagged. |
+| `MAX_HEADER_BYTES` | `1048576` | HTTP header cap enforced by the server. |
+| `PREVIEW_BYTES` | `262144` | Admin body preview cap; full body remains downloadable. |
+| `SEARCH_INDEX_BYTES` | `32768` | Body prefix indexed/searchable. |
+| `CAPTURE_STATUS` | `200` | Default response after storing. |
+| `CAPTURE_BODY` | `ok` | Default response body. |
+| `CAPTURE_CONTENT_TYPE` | `text/plain; charset=utf-8` | Default response content type. |
+| `CAPTURE_LOCATION` | empty | Optional fixed redirect for every capture. |
+| `CAPTURE_OPTIONS_STATUS` | `204` | Response to `OPTIONS`. |
+| `ALLOW_RESPONSE_OVERRIDES` | `false` | Allow `__hook_*` query overrides. |
+| `CORS_ALLOW_ORIGIN` | `*` | CORS origin or comma-separated list; empty disables. |
+| `TRUST_PROXY` | `false` | Honor forwarding headers from trusted peers. |
+| `TRUSTED_PROXY_CIDRS` | loopback + private | Peers allowed to supply forwarding headers. |
+| `RETENTION_DAYS` | `30` | Age retention; `0` disables. |
+| `MAX_DB_MB` | `5120` | Live database cap; `0` disables. |
+| `RETENTION_INTERVAL` | `10m` | Janitor cadence. |
+| `SESSION_GAP` | `30m` | Inactivity gap for session grouping. |
+| `READ_HEADER_TIMEOUT` | `10s` | Slowloris protection. |
+| `READ_TIMEOUT` | `60s` | Full request read deadline. |
+| `WRITE_TIMEOUT` | `60s` | Capture response deadline. |
+| `IDLE_TIMEOUT` | `120s` | Keep-alive idle deadline. |
+| `SHUTDOWN_TIMEOUT` | `15s` | Graceful shutdown budget. |
+| `MAX_ADMIN_BODY_BYTES` | `1048576` | Admin form body cap. |
+| `LOG_LEVEL` | `info` | `debug`, `info`, `warn`, or `error`. |
+
+## Security model
+
+- The public capture listener is **open by design**. Anyone who can reach it
+  can store requests until the retention cap removes old data. Protect it with
+  network policy/WAF/rate limiting if it is internet-facing, and keep the
+  database cap conservative.
+- The admin listener uses HTTP Basic auth with a constant-time password check,
+  a socket-peer CIDR allowlist, CSRF tokens for mutations, same-origin form posts,
+  strict security headers, and a restrictive CSP. Use TLS in front of
+  it or access it over a tunnel.
+- All captured values are untrusted and HTML-escaped by `html/template`.
+  Captured scripts are never executed in the admin UI.
+- The SQLite file is created `0600` in a `0700` directory. Volume/disk
+  encryption is your responsibility.
+- There is no automatic redaction of `Authorization`, `Cookie`, SAML, or form
+  values. Purge test data and rotate any live tokens afterward.
+- SAML/JWT displays are **decoded, not verified**. Do not treat them as proof of
+  identity.
+- The container runs as UID `10001`, has no Linux capabilities, and uses a
+  read-only root filesystem in Compose.
+
+See [`SECURITY.md`](SECURITY.md) for the threat model and reporting guidance.
+
+## Data, retention, and backups
+
+- SQLite with WAL, `synchronous=NORMAL`, FTS5 trigram search, incremental
+  auto-vacuum.
+- Default retention: 30 days and a 5 GiB live database cap. Oldest requests are
+  deleted first when over the cap. Both rules are configurable.
+- Manual purge supports all data, older than N days, and a single client IP.
+  Sessions and the search index are updated automatically.
+- Admin **export** (`/export?format=json|csv`) streams request metadata, notes,
+  tags, and session IDs; it does not embed bodies. Use the per-request raw/body
+  downloads for exact payloads.
+- For a full database backup, stop the container and copy the volume, or use
+  `sqlite3 /data/hook.db ".backup '/backup/hook.db'"` from an image that
+  includes the SQLite CLI. Backups contain the same sensitive data.
+
+## Image builds (GHCR)
+
+`.github/workflows/container.yml` builds multi-architecture images
+(`linux/amd64`, `linux/arm64`) and pushes:
+
+- `latest` on `main`
+- `sha-<short>` on every main push
+- semver tags for `v*` tags
+- build provenance and SBOM
+
+Image: `ghcr.io/rogerbergling/hook`.
+
+GitHub Container Registry packages from a new repository may default to
+**private**. If you want a public image, change the package visibility in the
+repository's package settings (or use GitHub Actions with an appropriate
+token). Pulling a private image on the server requires
+`docker login ghcr.io -u <user> --password-stdin`.
+
+## Development
+
+Requires Go 1.27.4+.
+
+```bash
+make test          # go test ./...
+make race          # go test -race ./...
+make vet           # go vet ./...
+make build         # bin/hook
+```
+
+Run locally:
+
+```bash
+export ADMIN_PASSWORD='local-dev-password-123'
+export DB_PATH=/tmp/hook.db
+export ADMIN_ALLOWED_CIDRS=127.0.0.0/8
+go run .
+# public:  http://localhost:8080/_hook/
+# admin:   http://localhost:9090/  (admin / local-dev-password-123)
+```
+
+Project layout:
+
+```
+main.go                     startup, listeners, retention loop
+internal/config             environment parsing and validation
+internal/store              SQLite schema, requests, sessions, audit, retention
+internal/capture            public capture handler, parsers, landing page
+internal/admin              auth, dashboard, list/detail, purge, export, SSE
+internal/events             in-process live-update hub
+internal/webui              embedded templates and static assets
+```
+
+## Limitations
+
+- No TLS listener; use a reverse proxy.
+- Captures HTTP requests only — not DNS, SMTP, WebSocket frames, or upstream
+  responses. A WebSocket upgrade is captured as an HTTP request.
+- Bodies are capped and may be truncated; the truncation flag is shown.
+- Search indexes a configurable prefix of large bodies, not necessarily every
+  byte; the raw body is still stored and downloadable.
+- There is no multi-user account system. The admin listener has one set of
+  credentials and optionally one bearer token.
+- No automatic redaction or encryption at rest.

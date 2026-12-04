@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="robots" content="noindex, nofollow">
+  <title>hook — HTTP capture endpoint</title>
+  <link rel="icon" href="/_hook/static/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/_hook/static/public.css">
+</head>
+<body>
+  <div class="aurora" aria-hidden="true"></div>
+  <header class="topbar">
+    <a class="brand" href="/_hook/" aria-label="hook home">
+      <span class="brand-mark">h</span>
+      <span class="brand-name">hook<span class="brand-dot">.</span></span>
+    </a>
+    <div class="topbar-meta">
+      <span class="live-dot" aria-hidden="true"></span>
+      <span>capture online</span>
+      <span class="version">v{{.Version}}</span>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero">
+      <p class="eyebrow">HTTP CAPTURE / SSO TROUBLESHOOTING</p>
+      <h1>A big hole that<br><span>swallows everything.</span></h1>
+      <p class="lede">
+        Point OneGate, HAProxy, an SSO test flow, or a Burp Suite webhook at this
+        endpoint. Every method, path, header, cookie, and byte of the body is
+        recorded for the administrator. No client configuration, no schema, no
+        judgment.
+      </p>
+      <div class="endpoint-card">
+        <div class="endpoint-head">
+          <span class="label">PUBLIC ENDPOINT</span>
+          <span class="badge">ANY METHOD</span>
+          <span class="badge">ANY BODY</span>
+        </div>
+        <div class="endpoint-row">
+          <code id="endpoint">{{.BaseURL}}/anything</code>
+          <button class="copy" type="button" data-copy-target="endpoint" aria-label="Copy endpoint">copy</button>
+        </div>
+        <p class="endpoint-note">
+          Captured requests are visible only to the administrator on the internal
+          admin port. This page never displays other users' traffic.
+        </p>
+      </div>
+      <div class="methods" aria-label="Supported methods">
+        <span>GET</span><span>POST</span><span>PUT</span><span>PATCH</span><span>DELETE</span><span>OPTIONS</span><span>HEAD</span><span>TRACE</span><span>…anything</span>
+      </div>
+    </section>
+
+    <section class="grid">
+      <article class="panel terminal-panel">
+        <div class="panel-title"><span class="prompt">$</span> send it</div>
+        <div class="terminal">
+          <div class="terminal-line"><span class="comment"># OneGate / SAML POST</span></div>
+          <pre id="curl-saml">curl -X POST '{{.BaseURL}}/onegate/acs' \
+  -H 'Content-Type: application/x-www-form-urlencoded' \
+  --data-urlencode 'SAMLResponse=PHNhbWw+…'</pre>
+          <div class="terminal-line"><span class="comment"># Burp Suite webhook / JSON</span></div>
+          <pre id="curl-burp">curl -X POST '{{.BaseURL}}/webhook/burp' \
+  -H 'Content-Type: application/json' \
+  -d '{"tool":"burp","alert":"interesting"}'</pre>
+          <div class="terminal-line"><span class="comment"># literally anything</span></div>
+          <pre id="curl-any">curl -X PATCH '{{.BaseURL}}/whatever?x=1' \
+  -H 'X-Debug: yes' --data-binary @payload.bin</pre>
+          <div class="button-row">
+            <button class="copy ghost" type="button" data-copy-target="curl-saml">copy SAML</button>
+            <button class="copy ghost" type="button" data-copy-target="curl-burp">copy webhook</button>
+            <button class="copy ghost" type="button" data-copy-target="curl-any">copy anything</button>
+          </div>
+        </div>
+      </article>
+
+      <article class="panel demo-panel">
+        <div class="panel-title"><span class="prompt">↯</span> try a request</div>
+        <p class="panel-copy">This sends a real request to <code>/demo</code> and only shows the capture receipt — never another user's data.</p>
+        <form id="demo-form" class="demo-form" action="/demo" method="post">
+          <label>Name <input name="name" autocomplete="off" placeholder="Ada Lovelace"></label>
+          <label>Email <input name="email" type="email" autocomplete="off" placeholder="ada@example.test"></label>
+          <label>Message <textarea name="message" rows="3" placeholder="Hello from the public page"></textarea></label>
+          <label class="check"><input type="checkbox" name="consent" value="yes"> Include a cookie and a custom header</label>
+          <button class="send" type="submit">send test request <span aria-hidden="true">→</span></button>
+        </form>
+        <div id="demo-result" class="result" role="status" aria-live="polite" hidden>
+          <span class="result-icon">✓</span>
+          <div>
+            <strong>Captured.</strong>
+            <span id="demo-message">Request stored.</span>
+            <code id="demo-id"></code>
+          </div>
+        </div>
+      </article>
+    </section>
+
+    <section class="features">
+      <h2>What the hole records</h2>
+      <div class="feature-grid">
+        <div class="feature"><span class="feature-icon">↯</span><h3>Every method</h3><p>GET, POST, PUT, PATCH, DELETE, OPTIONS, HEAD, TRACE, and custom verbs.</p></div>
+        <div class="feature"><span class="feature-icon">⌘</span><h3>Raw request</h3><p>Method, scheme, host, path, query, HTTP version, headers with duplicates, and raw body bytes.</p></div>
+        <div class="feature"><span class="feature-icon">◈</span><h3>Structured detail</h3><p>Forms, multipart fields and files, JSON, cookies, nested parameters, and body hashes.</p></div>
+        <div class="feature"><span class="feature-icon">◎</span><h3>Client context</h3><p>Socket peer and trusted-proxy client IP, port, user agent, referer, and timing.</p></div>
+        <div class="feature"><span class="feature-icon">⌁</span><h3>Sessions</h3><p>Requests are grouped by client IP and user agent so a whole SSO flow stays together.</p></div>
+        <div class="feature"><span class="feature-icon">▣</span><h3>Admin tools</h3><p>Search, sort by IP, star, annotate, tag, export, delete, and purge from the internal port.</p></div>
+      </div>
+    </section>
+
+    <section class="privacy">
+      <div>
+        <span class="label">PRIVACY / SCOPE</span>
+        <h2>This public page shows nothing important.</h2>
+        <p>It is a landing page and a live test form. Captured traffic — including cookies, tokens, SAML assertions, and form data — is available only on the authenticated admin listener. Treat this service as sensitive infrastructure and put it behind TLS.</p>
+      </div>
+      <div class="privacy-mark" aria-hidden="true">◉</div>
+    </section>
+  </main>
+
+  <footer>
+    <span>hook · capture everything, expose nothing</span>
+    <span>v{{.Version}} · {{.Year}}</span>
+  </footer>
+
+  <script src="/_hook/static/public.js" defer></script>
+</body>
+</html>

@@ -1,0 +1,23 @@
+{{define "time"}}<time datetime="{{rfc3339 .}}" title="{{timefmt .}} UTC">{{timefmt .}}</time>{{end}}
+{{define "timeshort"}}<time datetime="{{rfc3339 .}}" data-local="time" title="{{timefmt .}} UTC">{{timeshort .}}</time>{{end}}
+{{define "method"}}<span class="chip method {{methodcls .}}">{{.}}</span>{{end}}
+{{define "status"}}<span class="chip status {{statuscls .}}">{{.}}</span>{{end}}
+
+{{define "pagination"}}
+{{if gt .TotalPages 1}}
+<nav class="pagination" aria-label="Pagination">
+  <div class="page-meta">{{.From}}–{{.To}} of {{.Total}}</div>
+  <div class="page-links">
+    {{if .PrevURL}}<a class="page prev" href="{{.PrevURL}}" rel="prev">← prev</a>{{else}}<span class="page disabled">← prev</span>{{end}}
+    {{range .Items}}
+      {{if .Gap}}<span class="page gap">…</span>
+      {{else if .Current}}<span class="page current" aria-current="page">{{.Page}}</span>
+      {{else}}<a class="page" href="{{.URL}}">{{.Page}}</a>{{end}}
+    {{end}}
+    {{if .NextURL}}<a class="page next" href="{{.NextURL}}" rel="next">next →</a>{{else}}<span class="page disabled">next →</span>{{end}}
+  </div>
+</nav>
+{{else if gt .Total 0}}
+<div class="page-meta lone">{{.Total}} item{{if ne .Total 1}}s{{end}}</div>
+{{end}}
+{{end}}

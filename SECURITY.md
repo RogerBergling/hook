@@ -1,0 +1,118 @@
+# Security policy
+
+`hook` is a deliberately sensitive service: it records complete HTTP requests,
+including credentials, cookies, bearer tokens, SAML assertions, and personal
+data. Treat the host, database volume, backups, and admin listener as
+production secrets.
+
+## Reporting a vulnerability
+
+Please use GitHub's **private vulnerability reporting** for this repository
+(Security → Report a vulnerability). Do not open a public issue with exploit
+details or captured secrets. Include:
+
+- affected version/commit,
+- a minimal reproduction,
+- impact,
+- any suggested fix.
+
+This is a personal troubleshooting tool, not a commercial product; there is no
+bug bounty or guaranteed response SLA. Reports will be reviewed as time allows.
+
+## Threat model
+
+### In scope
+
+- The public capture listener is **unauthenticated and intentionally accepts
+  anything**. An attacker who can reach it can store requests, fill the
+  database up to the retention cap, and cause old data to be deleted. This is
+  an accepted design trade-off; use network controls or a WAF in front if the
+  endpoint is exposed to the internet.
+- The admin listener is the sensitive boundary. It must not be reachable from
+  untrusted networks. It uses Basic auth, a socket-peer CIDR allowlist, CSRF
+  tokens, security headers, and escaped output.
+- Captured data is untrusted. Stored XSS, SQL injection, header injection, and
+  path traversal are treated as vulnerabilities. The admin app uses
+  parameterized queries, `html/template` escaping, strict CSP, and DB-backed
+  downloads by numeric ID.
+- Reverse-proxy header handling: forwarding headers are ignored unless the
+  immediate peer is in `TRUSTED_PROXY_CIDRS`. The admin allowlist checks the
+  socket peer only.
+- Destructive actions require authentication and (for Basic-auth sessions) a
+  CSRF token. Bearer API requests skip CSRF because browsers do not attach
+  bearer tokens automatically.
+- The container runs as non-root, drops all capabilities, and Compose mounts a
+  read-only root filesystem with a writable `/data` volume.
+
+### Out of scope / accepted risks
+
+- A compromised host, Docker daemon, reverse proxy, or database volume.
+- Exposure caused by publishing the admin port or putting it behind a public
+  proxy without additional access control.
+- Data retention or leakage through **backups**.
+- Lack of automatic redaction for secrets in captured traffic.
+- Denial of service against a deliberately open capture endpoint.
+- SAML/JWT signatures are not verified; decoded values are informational only.
+- TLS is terminated by the operator's reverse proxy. Running the admin listener
+  over plaintext HTTP exposes Basic-auth credentials to the local network.
+- No multi-tenant authorization: one admin credential set controls all data.
+- No at-rest encryption. Use encrypted disks/volumes if required.
+- GitHub Container Registry package visibility is controlled in GitHub
+  settings, outside this codebase.
+
+## Hardening checklist
+
+- [ ] Set a long random `ADMIN_PASSWORD` (or `ADMIN_PASSWORD_FILE`) and a long
+      random `ADMIN_API_TOKEN` only if automation needs it.
+- [ ] Keep `ADMIN_ALLOWED_CIDRS` as narrow as possible; do not set it empty on a
+      public host.
+- [ ] Bind the admin port to loopback or a private interface. Use an SSH tunnel
+      or VPN for access.
+- [ ] Terminate TLS at the reverse proxy and set `TRUST_PROXY=true` only when
+      the proxy is trusted.
+- [ ] Restrict the admin route at the proxy as well; the container's allowlist
+      sees the proxy's private IP, not the original client.
+- [ ] Set a conservative `MAX_BODY_BYTES`, `MAX_DB_MB`, and `RETENTION_DAYS`.
+- [ ] Do not enable `ALLOW_RESPONSE_OVERRIDES` on a public host unless you
+      accept that the capture URL becomes an open redirect.
+- [ ] Protect the `/data` volume and any backups; they contain everything that
+      was captured.
+- [ ] Purge test data and rotate any live tokens/passwords after an SSO
+      troubleshooting session.
+- [ ] Review the audit log after shared access or incident response.
+- [ ] Keep the image and Go dependencies updated (CI runs `govulncheck`).
+- [ ] Pin the container image by digest for production if you need reproducible
+      deployments.
+
+## Security-relevant configuration
+
+| Control | Default | Notes |
+| --- | --- | --- |
+| `ADMIN_PASSWORD` | required | Min 12 chars; startup fails otherwise. |
+| `ADMIN_ALLOWED_CIDRS` | loopback/private | Socket peer only. Empty = allow all. |
+| `TRUST_PROXY` | false | Never trust XFF from arbitrary peers. |
+| `ADMIN_API_TOKEN` | empty | Min 24 chars; bearer bypasses CSRF. |
+| `ALLOW_RESPONSE_OVERRIDES` | false | Enables open redirects when on. |
+| `MAX_BODY_BYTES` | 10 MiB | Truncation is flagged. |
+| `MAX_DB_MB` | 5120 | Oldest data is deleted over the cap. |
+| `RETENTION_DAYS` | 30 | `0` disables. |
+| `ADMIN_BIND_IP` (Compose) | `127.0.0.1` | Host-side admin mapping. |
+
+## Data handling
+
+- The SQLite file is created with mode `0600` inside a `0700` directory.
+- Admin exports contain metadata, notes, tags, and session IDs. Per-request raw
+  downloads contain the complete captured request, including secrets.
+- The public landing page never queries or displays captured data. It only
+  accepts a demo form post.
+- The admin UI displays a warning that captured values are sensitive and
+  decoded tokens are unverified.
+
+## Dependency and supply-chain notes
+
+- Pure-Go SQLite (`modernc.org/sqlite`) means no CGO and a static binary.
+- CI runs formatting, `go vet`, race-enabled tests, a build, and
+  `govulncheck`.
+- The container workflow publishes multi-arch images with provenance and SBOM
+  attestations to GHCR.
+- Dependencies are intentionally minimal; review `go.mod` before adding more.

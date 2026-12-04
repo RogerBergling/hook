@@ -1,0 +1,193 @@
+package capture
+
+import (
+	"context"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/RogerBergling/hook/internal/config"
+	"github.com/RogerBergling/hook/internal/events"
+	"github.com/RogerBergling/hook/internal/model"
+	"github.com/RogerBergling/hook/internal/store"
+)
+
+func testConfig(t *testing.T) config.Config {
+	t.Helper()
+	return config.Config{
+		CaptureAddr:        ":0",
+		AdminAddr:          ":0",
+		DBPath:             filepath.Join(t.TempDir(), "hook.db"),
+		AdminUser:          "admin",
+		AdminPassword:      "test-password-123",
+		AdminAllowedCIDRs:  nil,
+		MaxBodyBytes:       1024,
+		MaxHeaderBytes:     1 << 20,
+		PreviewBytes:       256,
+		SearchIndexBytes:   4096,
+		CaptureStatus:      200,
+		CaptureBody:        "ok\n",
+		CaptureContentType: "text/plain; charset=utf-8",
+		CaptureOptions:     204,
+		AllowOverride:      false,
+		CORSAllowOrigin:    "*",
+		SessionGap:         30 * time.Minute,
+	}
+}
+
+func newTestServer(t *testing.T, cfg config.Config) (*httptest.Server, *store.Store) {
+	t.Helper()
+	st, err := store.Open(cfg.DBPath, cfg.SessionGap)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	srv, err := New(cfg, st, logger, events.NewHub(), "test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ts := httptest.NewServer(srv)
+	t.Cleanup(ts.Close)
+	return ts, st
+}
+
+func TestCaptureAnything(t *testing.T) {
+	cfg := testConfig(t)
+	ts, st := newTestServer(t, cfg)
+	req, _ := http.NewRequest("PATCH", ts.URL+"/onegate/acs?a=1&a=2", strings.NewReader(`{"user":"ada","token":"abc"}`))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("X-Custom", "one")
+	req.Header.Set("X-Custom", "two")
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	if res.StatusCode != 200 {
+		t.Fatalf("status = %d", res.StatusCode)
+	}
+	if res.Header.Get("X-Hook-Request-Id") == "" || res.Header.Get("X-Hook-Stored") != "true" {
+		t.Fatalf("missing capture headers: %v", res.Header)
+	}
+	rows, total, err := st.ListRequests(context.Background(), model.Filter{Limit: 10})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if total != 1 || len(rows) != 1 {
+		t.Fatalf("expected one stored request, got %d", total)
+	}
+	got, fields, err := st.GetRequest(context.Background(), rows[0].ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Method != "PATCH" || got.Path != "/onegate/acs" || got.RawQuery != "a=1&a=2" {
+		t.Fatalf("unexpected request: %+v", got)
+	}
+	if got.BodyText == "" || got.Parsed.JSON != true {
+		t.Fatalf("body/JSON parsing failed: %q parsed=%+v", got.BodyText, got.Parsed)
+	}
+	if got.Parsed.Query[0].Name != "a" || got.Parsed.Query[1].Value != "2" {
+		t.Fatalf("query order not preserved: %+v", got.Parsed.Query)
+	}
+	if len(got.Headers) < 2 {
+		t.Fatalf("headers not captured: %+v", got.Headers)
+	}
+	if len(fields) == 0 {
+		t.Fatalf("form fields not stored")
+	}
+}
+
+func TestBodyTruncation(t *testing.T) {
+	cfg := testConfig(t)
+	cfg.MaxBodyBytes = 10
+	ts, st := newTestServer(t, cfg)
+	res, err := http.Post(ts.URL+"/big", "text/plain", strings.NewReader("0123456789abcdefghij"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	rows, _, err := st.ListRequests(context.Background(), model.Filter{Limit: 10})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, _, err := st.GetRequest(context.Background(), rows[0].ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.BodySize != 10 || !got.BodyTruncated {
+		t.Fatalf("expected truncated body, size=%d truncated=%t", got.BodySize, got.BodyTruncated)
+	}
+	if string(got.Body) != "0123456789" {
+		t.Fatalf("unexpected body %q", got.Body)
+	}
+}
+
+func TestResponseOverrides(t *testing.T) {
+	cfg := testConfig(t)
+	cfg.AllowOverride = true
+	ts, _ := newTestServer(t, cfg)
+	client := &http.Client{CheckRedirect: func(req *http.Request, via []*http.Request) error {
+		return http.ErrUseLastResponse
+	}}
+	res, err := client.Get(ts.URL + "/redirect?__hook_status=302&__hook_location=/next")
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if res.StatusCode != 302 || res.Header.Get("Location") != "/next" {
+		t.Fatalf("override failed: status=%d location=%q", res.StatusCode, res.Header.Get("Location"))
+	}
+
+	bad, err := client.Get(ts.URL + "/redirect?__hook_location=javascript:alert(1)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	bad.Body.Close()
+	if bad.StatusCode != 200 || bad.Header.Get("Location") != "" {
+		t.Fatalf("unsafe redirect should be ignored, got status=%d location=%q", bad.StatusCode, bad.Header.Get("Location"))
+	}
+
+	xss, err := client.Get(ts.URL + "/x?__hook_content_type=text/html&__hook_body=%3Cscript%3Ealert(1)%3C/script%3E")
+	if err != nil {
+		t.Fatal(err)
+	}
+	xss.Body.Close()
+	if strings.HasPrefix(xss.Header.Get("Content-Type"), "text/html") {
+		t.Fatalf("query override allowed HTML content type")
+	}
+}
+
+func TestPublicPageAndHealth(t *testing.T) {
+	cfg := testConfig(t)
+	ts, _ := newTestServer(t, cfg)
+	res, err := http.Get(ts.URL + "/_hook/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := io.ReadAll(res.Body)
+	res.Body.Close()
+	if res.StatusCode != 200 || !strings.Contains(string(body), "swallows everything") {
+		t.Fatalf("public page failed: status=%d", res.StatusCode)
+	}
+	if strings.Contains(string(body), "admin") && strings.Contains(string(body), "captured requests are visible") {
+		// The page is allowed to explain privacy; just ensure it does not embed
+		// an admin link or request data.
+		if strings.Contains(string(body), `href="/requests`) {
+			t.Fatalf("public page leaks admin links")
+		}
+	}
+	health, err := http.Get(ts.URL + "/_hook/healthz")
+	if err != nil {
+		t.Fatal(err)
+	}
+	health.Body.Close()
+	if health.StatusCode != 200 {
+		t.Fatalf("health status=%d", health.StatusCode)
+	}
+}

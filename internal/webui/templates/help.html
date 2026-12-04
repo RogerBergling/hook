@@ -1,0 +1,89 @@
+{{define "content"}}
+<section class="page-head">
+  <div>
+    <p class="eyebrow">operator notes</p>
+    <h1>Help</h1>
+    <p class="sub">This page is served on the internal admin listener. Captured data may contain credentials, cookies, SAML assertions, and personal data — protect it accordingly.</p>
+  </div>
+</section>
+
+<div class="two-col">
+  <section class="panel">
+    <div class="panel-head"><div><h2>Runtime</h2><p>Effective values from the current process.</p></div></div>
+    <dl class="meta-grid">
+      <div><dt>capture listener</dt><dd class="mono">{{.CaptureAddr}}</dd></div>
+      <div><dt>admin listener</dt><dd class="mono">{{.AdminAddr}}</dd></div>
+      <div><dt>max body</dt><dd>{{bytes .MaxBodyBytes}}</dd></div>
+      <div><dt>retention</dt><dd>{{if gt .RetentionDays 0}}{{.RetentionDays}} days{{else}}disabled{{end}}</dd></div>
+      <div><dt>database cap</dt><dd>{{if gt .MaxDBBytes 0}}{{bytes .MaxDBBytes}}{{else}}disabled{{end}}</dd></div>
+      <div><dt>trust proxy</dt><dd>{{yesno .TrustProxy}}</dd></div>
+      <div class="wide"><dt>admin allowlist</dt><dd class="mono wrap">{{.AllowedCIDRs}}</dd></div>
+      <div><dt>version</dt><dd class="mono">{{.Version}}</dd></div>
+    </dl>
+    <h3 class="minor-head">Endpoints</h3>
+    <ul class="plain-list">
+      <li><code>/</code> — this dashboard</li>
+      <li><code>/requests</code> — searchable request list, sort by IP</li>
+      <li><code>/sessions</code> — IP + user-agent flows</li>
+      <li><code>/requests/&lt;id&gt;/raw</code> — reconstructed request download</li>
+      <li><code>/requests/&lt;id&gt;/body</code> — exact captured body download</li>
+      <li><code>/export?format=json|csv</code> — metadata export (filters apply)</li>
+      <li><code>/events</code> — server-sent events for live capture notifications</li>
+      <li><code>/metrics</code> — Prometheus text metrics (authenticated)</li>
+      <li><code>/healthz</code>, <code>/readyz</code> — unauthenticated health, allowlist still applies</li>
+    </ul>
+  </section>
+
+  <section class="panel">
+    <div class="panel-head"><div><h2>Security model</h2><p>What is and is not protected.</p></div></div>
+    <ul class="plain-list">
+      <li><strong>Public capture:</strong> every non-<code>/_hook/</code> path and method is accepted and stored. There is no public data viewer.</li>
+      <li><strong>Admin:</strong> HTTP Basic authentication with a constant-time password check, plus a socket-peer CIDR allowlist. CSRF tokens protect mutations. Bearer <code>ADMIN_API_TOKEN</code>, when set, bypasses CSRF for API use.</li>
+      <li><strong>Reverse proxy:</strong> TLS terminates in front of hook. Restrict the admin route at the proxy and keep port 9090 off the public interface. Put the admin listener behind a VPN or SSH tunnel.</li>
+      <li><strong>Data at rest:</strong> the SQLite file is created <code>0600</code> inside a <code>0700</code> directory. Full-disk or volume encryption is your responsibility.</li>
+      <li><strong>Headers:</strong> captured headers and bodies are never trusted. Admin templates escape all stored data; CSP blocks inline script and external resources.</li>
+      <li><strong>Secrets:</strong> there is no automatic redaction. Captured SSO traffic can include live tokens. Purge or rotate them after troubleshooting.</li>
+    </ul>
+  </section>
+</div>
+
+<section class="panel">
+  <div class="panel-head"><div><h2>Reverse proxy &amp; client IPs</h2><p>Set these only when a trusted proxy is in front.</p></div></div>
+  <pre class="body-pre">TRUST_PROXY=true
+TRUSTED_PROXY_CIDRS=127.0.0.0/8,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16
+
+# HAProxy example
+# backend hook_capture
+#   server hook 127.0.0.1:8080
+#   option forwardfor
+#   http-request set-header X-Forwarded-Proto https if { ssl_fc }
+
+# nginx example
+# proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+# proxy_set_header X-Forwarded-Proto $scheme;
+# proxy_set_header X-Forwarded-Host $host;</pre>
+  <p class="hint">Forwarding headers are ignored unless the immediate socket peer is inside <code>TRUSTED_PROXY_CIDRS</code>. The admin allowlist always checks the socket peer, never <code>X-Forwarded-For</code>, so header spoofing cannot bypass it.</p>
+</section>
+
+<section class="panel">
+  <div class="panel-head"><div><h2>Useful workflows</h2><p>OneGate, Burp, and raw HTTP.</p></div></div>
+  <div class="workflow-grid">
+    <div>
+      <h3>OneGate / SSO</h3>
+      <p>Use the capture URL as the SAML ACS or OIDC redirect target, or point a test client at it. The admin detail view decodes SAMLRequest/SAMLResponse, JWTs, Basic credentials, form fields, and cookies. Use the <code>__hook_location</code> override only if <code>ALLOW_RESPONSE_OVERRIDES=true</code>.</p>
+    </div>
+    <div>
+      <h3>Burp Suite webhooks</h3>
+      <p>Point the webhook/extension at any path such as <code>/webhook/burp</code>. JSON, form, multipart, or arbitrary bytes are accepted. The default response is 200 with <code>ok</code>; configure <code>CAPTURE_STATUS</code>, <code>CAPTURE_BODY</code>, and <code>CAPTURE_CONTENT_TYPE</code> if the sender expects something else.</p>
+    </div>
+    <div>
+      <h3>Search &amp; sort</h3>
+      <p>Search covers method, URL, client IP, headers, form/JSON fields, cookies, and the first <code>SEARCH_INDEX_BYTES</code> of each body. Use the sort menu for IP A→Z. Star, tag, and annotate requests or whole sessions.</p>
+    </div>
+    <div>
+      <h3>Retention</h3>
+      <p>The janitor runs in the background. Manual purge supports all data, requests older than N days, or one client IP, with an optional audit-log wipe. Both operations update the FTS index and sessions.</p>
+    </div>
+  </div>
+</section>
+{{end}}

@@ -1,0 +1,29 @@
+{{define "content"}}
+<section class="page-head">
+  <div>
+    <p class="eyebrow">administration trail</p>
+    <h1>Audit log</h1>
+    <p class="sub">Mutations made through the admin interface. Newest first; the last 500 entries are shown. Authentication failures are written to process logs, not this table.</p>
+  </div>
+</section>
+
+{{if .Entries}}
+<div class="table-wrap panel">
+  <table class="data audit">
+    <thead><tr><th>when</th><th>actor</th><th>action</th><th>details</th></tr></thead>
+    <tbody>
+    {{range .Entries}}
+      <tr>
+        <td class="nowrap">{{template "time" .At}}</td>
+        <td class="mono">{{.Actor}}</td>
+        <td><span class="chip method other">{{.Action}}</span></td>
+        <td class="mono wrap">{{.Details}}</td>
+      </tr>
+    {{end}}
+    </tbody>
+  </table>
+</div>
+{{else}}
+<div class="panel empty-state"><span class="empty-mark">◌</span><h3>No admin actions yet</h3><p>Starring, annotating, deleting, and purging will be recorded here.</p></div>
+{{end}}
+{{end}}

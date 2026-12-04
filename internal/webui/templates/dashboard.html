@@ -1,0 +1,116 @@
+{{define "content"}}
+<section class="page-head">
+  <div>
+    <p class="eyebrow">overview</p>
+    <h1>Everything that hit the hole.</h1>
+    <p class="sub">A live snapshot of captured HTTP traffic. Requests are grouped into sessions by client IP and user agent.</p>
+  </div>
+  <div class="head-actions">
+    <a class="btn" href="/requests">browse requests</a>
+    <a class="btn primary" href="/sessions">open sessions</a>
+  </div>
+</section>
+
+<section class="stat-grid">
+  <a class="stat" href="/requests">
+    <span class="stat-label">total requests</span>
+    <strong>{{count .Stats.TotalRequests}}</strong>
+    <span class="stat-sub">{{.Stats.TotalRequests}} stored</span>
+  </a>
+  <a class="stat" href="/requests?since=24h">
+    <span class="stat-label">last 24 hours</span>
+    <strong>{{count .Stats.Last24h}}</strong>
+    <span class="stat-sub">since {{timefmt .Now}} UTC</span>
+  </a>
+  <a class="stat" href="/requests">
+    <span class="stat-label">unique clients</span>
+    <strong>{{count .Stats.UniqueIPs}}</strong>
+    <span class="stat-sub">{{.Stats.UniqueSessions}} sessions</span>
+  </a>
+  <a class="stat" href="/requests?starred=1">
+    <span class="stat-label">starred</span>
+    <strong>{{count .Stats.Starred}}</strong>
+    <span class="stat-sub">marked for follow-up</span>
+  </a>
+  <a class="stat" href="/purge">
+    <span class="stat-label">database</span>
+    <strong>{{bytes .Stats.DBLiveBytes}}</strong>
+    <span class="stat-sub">{{bytes .Stats.DBFileBytes}} on disk</span>
+  </a>
+</section>
+
+<section class="panel chart-panel">
+  <div class="panel-head">
+    <div><h2>Activity</h2><p>Requests per hour, last 24 hours (UTC).</p></div>
+    <span class="panel-tag">{{count .Stats.Last24h}} requests</span>
+  </div>
+  <div class="chart-wrap">
+    <svg class="chart" viewBox="0 0 724 112" preserveAspectRatio="none" role="img" aria-label="Requests per hour for the last 24 hours">
+      {{range .Chart}}<rect x="{{.X}}" y="{{.Y}}" width="{{.W}}" height="{{.H}}" rx="3" class="chart-bar{{if .Zero}} zero{{end}}"><title>{{.Title}}</title></rect>{{end}}
+    </svg>
+    <div class="chart-axis"><span>24h ago</span><span>18h</span><span>12h</span><span>6h</span><span>now</span></div>
+  </div>
+</section>
+
+<div class="two-col">
+  <section class="panel">
+    <div class="panel-head"><div><h2>Top clients</h2><p>Last 24 hours</p></div><a class="quiet" href="/sessions">sessions →</a></div>
+    {{if .Stats.TopIPs}}
+    <ol class="rank-list">
+      {{range .Stats.TopIPs}}<li><a href="/requests?ip={{urlquery .Name}}"><code>{{.Name}}</code></a><progress class="rank-progress" value="{{.Count}}" max="{{$.Stats.Last24h}}"></progress><b>{{.Count}}</b></li>{{end}}
+    </ol>
+    {{else}}<p class="empty">No traffic yet.</p>{{end}}
+  </section>
+  <section class="panel">
+    <div class="panel-head"><div><h2>Top paths</h2><p>Last 24 hours</p></div></div>
+    {{if .Stats.TopPaths}}
+    <ol class="rank-list paths">
+      {{range .Stats.TopPaths}}<li><a href="/requests?path={{urlquery .Name}}"><code>{{short .Name 38}}</code></a><progress class="rank-progress" value="{{.Count}}" max="{{$.Stats.Last24h}}"></progress><b>{{.Count}}</b></li>{{end}}
+    </ol>
+    {{else}}<p class="empty">No traffic yet.</p>{{end}}
+  </section>
+</div>
+
+<section class="panel">
+  <div class="panel-head">
+    <div><h2>Latest requests</h2><p>Newest first, all methods.</p></div>
+    <a class="quiet" href="/requests">all requests →</a>
+  </div>
+  {{if .Stats.Recent}}
+  <div class="table-wrap">
+    <table class="data compact">
+      <thead><tr><th>time</th><th>client</th><th>method</th><th>path</th><th>status</th><th class="num">body</th></tr></thead>
+      <tbody>
+      {{range .Stats.Recent}}
+        <tr>
+          <td class="nowrap">{{template "time" .ReceivedAt}}</td>
+          <td><a class="mono" href="/requests?ip={{urlquery .ClientIP}}">{{.ClientIP}}</a></td>
+          <td>{{template "method" .Method}}</td>
+          <td class="pathcell"><a href="/requests/{{.ID}}"><code>{{short (pathq .Path .RawQuery) 74}}</code></a></td>
+          <td>{{template "status" .Status}}</td>
+          <td class="num">{{bytes .BodySize}}</td>
+        </tr>
+      {{end}}
+      </tbody>
+    </table>
+  </div>
+  {{else}}
+  <div class="empty-state">
+    <span class="empty-mark">◌</span>
+    <h3>Nothing captured yet</h3>
+    <p>Send any HTTP request to the public capture port. It will appear here immediately.</p>
+  </div>
+  {{end}}
+</section>
+
+<section class="panel split-note">
+  <div>
+    <h2>Retention</h2>
+    <p>{{if gt .RetentionDays 0}}Requests older than <strong>{{.RetentionDays}} days</strong> are removed automatically.{{else}}Age-based retention is disabled.{{end}} {{if gt .MaxDBBytes 0}}The database is capped at <strong>{{bytes .MaxDBBytes}}</strong>; oldest requests are removed first.{{else}}No database size cap is set.{{end}}</p>
+  </div>
+  <div class="quick-links">
+    <a class="btn" href="/export?format=csv">export CSV</a>
+    <a class="btn" href="/purge">purge data</a>
+  </div>
+</section>
+{{end}}
