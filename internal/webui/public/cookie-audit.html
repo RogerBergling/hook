@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Cookie exposure audit · hook</title>
+  <link rel="icon" href="/_hook/static/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/_hook/static/public.css">
+</head>
+<body data-audit-endpoint="{{.Endpoint}}">
+  <div class="aurora" aria-hidden="true"></div>
+  <header class="topbar">
+    <a class="brand" href="/">
+      <span class="brand-mark">h</span>
+      <span class="brand-name">hook<span class="brand-dot">.</span></span>
+    </a>
+    <div class="topbar-meta">
+      <a href="/_hook/">back to capture</a>
+      <span class="version">v{{.Version}}</span>
+    </div>
+  </header>
+
+  <main class="audit-main">
+    <section class="audit-hero">
+      <p class="eyebrow">COOKIE EXPOSURE / AUTHORIZED TESTING</p>
+      <h1>What can JavaScript read?</h1>
+      <p class="lede">
+        This page audits <strong>its own origin</strong>. It lists every cookie
+        that JavaScript can see and highlights session-like names. That is enough
+        to demonstrate a missing <code>HttpOnly</code> flag without storing live
+        session tokens in hook.
+      </p>
+      <div class="audit-warning">
+        <strong>Scope:</strong> JavaScript cannot read cookies for another domain,
+        and cannot read <code>HttpOnly</code> cookies. To audit a customer
+        application, run the snippet below on that application's origin with
+        written authorization; this page only sees cookies for the hook origin.
+      </div>
+    </section>
+
+    <section class="panel audit-panel">
+      <div class="panel-title"><span class="prompt">◉</span> Visible cookies on this origin</div>
+      <p id="audit-summary" class="panel-copy">Reading cookies…</p>
+      <div class="table-wrap">
+        <table class="audit-table">
+          <thead><tr><th>cookie name</th><th>session-like</th><th class="num">value length</th><th>SHA-256 (value)</th><th>value (browser only)</th></tr></thead>
+          <tbody id="audit-rows"></tbody>
+        </table>
+      </div>
+      <label class="check audit-reveal">
+        <input type="checkbox" id="audit-reveal"> Reveal values in this browser only
+      </label>
+      <p class="micro">
+        The report sends cookie names, value lengths, and SHA-256 hashes. It does
+        <strong>not</strong> send raw cookie values. If a cookie contains a live
+        session token, keep it out of screenshots, tickets, chat, and reports.
+      </p>
+      <div class="audit-actions">
+        <button id="audit-send" class="send" type="button" disabled>send metadata report</button>
+        <span id="audit-result" class="audit-result" role="status" aria-live="polite"></span>
+      </div>
+    </section>
+
+    <section class="grid audit-grid">
+      <article class="panel">
+        <div class="panel-title"><span class="prompt">$_</span> Audit another origin</div>
+        <p class="panel-copy">
+          Paste this in the browser console on the application's origin, or host it
+          as a page there with authorization. It reports cookie metadata to:
+          <code>{{.Endpoint}}</code>
+        </p>
+        <div class="copy-block">
+          <button class="copy ghost" type="button" data-copy-target="audit-snippet">copy snippet</button>
+          <pre id="audit-snippet">{{.Snippet}}</pre>
+        </div>
+        <p class="micro">
+          Requires an HTTPS page (or localhost) for <code>crypto.subtle</code>.
+          CORS must allow the customer origin; the default <code>CORS_ALLOW_ORIGIN=*</code>
+          does. Adjust it if you restricted CORS.
+        </p>
+      </article>
+
+      <article class="panel">
+        <div class="panel-title"><span class="prompt">?</span> Interpreting the result</div>
+        <ul class="plain-list">
+          <li><strong>Readable by JavaScript:</strong> the cookie is missing <code>HttpOnly</code>. If it contains a session identifier, any XSS or malicious script on that origin can read and exfiltrate it.</li>
+          <li><strong>Not listed:</strong> the cookie is either <code>HttpOnly</code>, belongs to another origin, or does not exist for the current path. Absence here does not prove it is safe.</li>
+          <li><strong>Flags not visible to JavaScript:</strong> <code>Secure</code>, <code>SameSite</code>, <code>Domain</code>, <code>Path</code>, and expiry must be checked from the <code>Set-Cookie</code> response header or a proxy such as Burp.</li>
+          <li><strong>Remediation:</strong> add <code>HttpOnly</code>, <code>Secure</code>, and <code>SameSite=Lax</code>/<code>Strict</code>; rotate existing sessions; reduce lifetime; fix XSS and third-party script exposure.</li>
+        </ul>
+        <p class="micro"><a href="/_hook/">return to the capture guide</a></p>
+      </article>
+    </section>
+  </main>
+
+  <footer>
+    <span>hook · cookie exposure audit · authorized use only</span>
+    <span>v{{.Version}} · {{.Year}}</span>
+  </footer>
+  <script src="/_hook/static/public.js" defer></script>
+  <script src="/_hook/static/audit.js" defer></script>
+</body>
+</html>

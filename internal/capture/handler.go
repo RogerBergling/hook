@@ -31,6 +31,7 @@ type Server struct {
 	hub       *events.Hub
 	version   string
 	page      *template.Template
+	auditPage *template.Template
 	static    http.Handler
 	publicMux *http.ServeMux
 }
@@ -41,18 +42,23 @@ func New(cfg config.Config, st *store.Store, log *slog.Logger, hub *events.Hub, 
 	if err != nil {
 		return nil, fmt.Errorf("parse public page: %w", err)
 	}
+	auditPage, err := template.ParseFS(webui.Public, "public/cookie-audit.html")
+	if err != nil {
+		return nil, fmt.Errorf("parse cookie audit page: %w", err)
+	}
 	staticFS, err := fs.Sub(webui.Public, "public")
 	if err != nil {
 		return nil, fmt.Errorf("public assets: %w", err)
 	}
 	s := &Server{
-		cfg:     cfg,
-		store:   st,
-		log:     log,
-		hub:     hub,
-		version: version,
-		page:    page,
-		static:  http.StripPrefix("/_hook/static/", http.FileServer(http.FS(staticFS))),
+		cfg:       cfg,
+		store:     st,
+		log:       log,
+		hub:       hub,
+		version:   version,
+		page:      page,
+		auditPage: auditPage,
+		static:    http.StripPrefix("/_hook/static/", http.FileServer(http.FS(staticFS))),
 	}
 	s.publicMux = http.NewServeMux()
 	s.publicMux.HandleFunc("GET /_hook", func(w http.ResponseWriter, r *http.Request) {
@@ -60,6 +66,7 @@ func New(cfg config.Config, st *store.Store, log *slog.Logger, hub *events.Hub, 
 	})
 	s.publicMux.HandleFunc("GET /_hook/{$}", s.servePage)
 	s.publicMux.HandleFunc("GET /_hook/healthz", s.serveHealth)
+	s.publicMux.HandleFunc("GET /_hook/cookie-audit", s.serveCookieAudit)
 	s.publicMux.Handle("GET /_hook/static/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		setPublicHeaders(w)
 		w.Header().Set("Cache-Control", "public, max-age=3600")
@@ -174,6 +181,9 @@ func (s *Server) capture(w http.ResponseWriter, r *http.Request, landing bool) {
 		SessionID:        "",
 		SearchText:       searchText,
 		Error:            strings.Join(errs, "; "),
+	}
+	if r.Method == http.MethodPost && r.URL.Path == "/cookie-audit/report" {
+		req.Tags = "cookie-audit"
 	}
 	req.DurationMS = time.Since(start).Milliseconds()
 
@@ -337,23 +347,7 @@ func (s *Server) applyCORS(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) servePage(w http.ResponseWriter, r *http.Request) {
 	setPublicHeaders(w)
-	baseURL := s.cfg.PublicBaseURL
-	if baseURL == "" {
-		scheme := "http"
-		if r.TLS != nil {
-			scheme = "https"
-		}
-		host := r.Host
-		if s.cfg.TrustProxy {
-			if proto := firstHeaderValue(r, "X-Forwarded-Proto"); proto == "http" || proto == "https" {
-				scheme = proto
-			}
-			if forwardedHost := firstHeaderValue(r, "X-Forwarded-Host"); forwardedHost != "" {
-				host = forwardedHost
-			}
-		}
-		baseURL = scheme + "://" + host
-	}
+	baseURL := s.publicBaseURL(r)
 	data := struct {
 		BaseURL string
 		Version string

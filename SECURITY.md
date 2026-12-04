@@ -109,6 +109,11 @@ bug bounty or guaranteed response SLA. Reports will be reviewed as time allows.
   accepts a demo form post. Its optional cookie checkbox reads
   `document.cookie` only on explicit user action, only for the hook origin, and
   cannot access cross-site or `HttpOnly` cookies.
+- The cookie exposure audit (`/_hook/cookie-audit`) reads `document.cookie` on
+  the hook origin and sends only cookie names, lengths, and SHA-256 hashes.
+  Raw values are not transmitted. Running the copyable snippet on a customer
+  origin requires written authorization and that origin's cooperation; the
+  hook page cannot reach it directly.
 - The admin UI displays a warning that captured values are sensitive and
   decoded tokens are unverified.
 

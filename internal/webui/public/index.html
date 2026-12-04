@@ -87,7 +87,7 @@
           <label>Message <textarea name="message" rows="3" placeholder="Hello from the public page"></textarea></label>
           <label class="check"><input type="checkbox" name="include_header" value="yes"> Include an <code>X-Hook-Demo</code> header</label>
           <label class="check"><input type="checkbox" name="include_visible_cookies" value="yes"> Include cookies visible to this page</label>
-          <p class="micro">The server already records the <code>Cookie</code> header of every request. This checkbox only adds <code>document.cookie</code> values that JavaScript can read on this hook origin — never OneGate cookies from another domain, and never <code>HttpOnly</code> cookies.</p>
+          <p class="micro">The server already records the <code>Cookie</code> header of every request. This checkbox only adds <code>document.cookie</code> values that JavaScript can read on this hook origin — never OneGate cookies from another domain, and never <code>HttpOnly</code> cookies. <a href="/_hook/cookie-audit">Run a cookie exposure audit</a>.</p>
           <button class="send" type="submit">send test request <span aria-hidden="true">→</span></button>
         </form>
         <div id="demo-result" class="result" role="status" aria-live="polite" hidden>
@@ -124,7 +124,7 @@
   </main>
 
   <footer>
-    <span>hook · capture everything, expose nothing</span>
+    <span>hook · capture everything, expose nothing · <a href="/_hook/cookie-audit">cookie audit</a></span>
     <span>v{{.Version}} · {{.Year}}</span>
   </footer>
 

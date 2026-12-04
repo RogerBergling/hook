@@ -195,6 +195,41 @@ func TestPublicPageAndHealth(t *testing.T) {
 	}
 }
 
+func TestCookieAuditPageAndReport(t *testing.T) {
+	cfg := testConfig(t)
+	ts, st := newTestServer(t, cfg)
+
+	res, err := http.Get(ts.URL + "/_hook/cookie-audit")
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := io.ReadAll(res.Body)
+	res.Body.Close()
+	if res.StatusCode != 200 || !strings.Contains(string(body), "What can JavaScript read?") {
+		t.Fatalf("cookie audit page failed: status=%d", res.StatusCode)
+	}
+	if !strings.Contains(string(body), "document.cookie") || !strings.Contains(string(body), "Raw values are not sent") {
+		t.Fatalf("cookie audit page is missing the audit snippet/explanation")
+	}
+
+	report := `{"type":"cookie-exposure-audit","origin":"https://app.example.test","cookie_count":1,"cookies":[{"name":"JSESSIONID","length":32,"sha256":"abc","readable_by_js":true}]}`
+	res, err = http.Post(ts.URL+"/cookie-audit/report", "application/json", strings.NewReader(report))
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if res.StatusCode != 200 {
+		t.Fatalf("cookie report status=%d", res.StatusCode)
+	}
+	rows, total, err := st.ListRequests(context.Background(), model.Filter{Tag: "cookie-audit", Limit: 10})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if total != 1 || len(rows) != 1 {
+		t.Fatalf("cookie report was not tagged: total=%d", total)
+	}
+}
+
 func TestRootLandingIsCaptured(t *testing.T) {
 	cfg := testConfig(t)
 	ts, st := newTestServer(t, cfg)

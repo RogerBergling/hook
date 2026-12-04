@@ -135,6 +135,7 @@ callbacks and webhooks on `/` working while giving humans a page at the root.
 | --- | --- |
 | `GET /` | public landing page for browser navigations (also captured) |
 | `GET /_hook/` | alias for the landing page (not captured) |
+| `GET /_hook/cookie-audit` | cookie exposure audit page (not captured) |
 | `GET /_hook/healthz` | public liveness/readiness check |
 | `GET /_hook/static/*` | public CSS/JS/favicon |
 
@@ -173,6 +174,30 @@ cookie; hook cannot pull those values out of a visitor's browser.
 To capture an OneGate session cookie during a test, make the browser send the
 request through hook (form post, redirect, or proxy), or export the cookie from
 your own browser/devtools and replay it to a hook URL.
+
+### Cookie exposure audit
+
+Open `https://hook.example.com/_hook/cookie-audit`. The page lists every cookie
+JavaScript can read on the hook origin, highlights session-like names, and lets
+you send a **metadata-only** report: cookie names, value lengths, and SHA-256
+hashes. Raw cookie values are shown only in the browser and are never sent to
+hook.
+
+To audit a customer application, use the copyable snippet on the page and run it
+on the customer's origin (console or a page you host there) with written
+authorization. That is the only way to see that origin's non-`HttpOnly` cookies.
+Reports are tagged `cookie-audit` and are visible at
+`/requests?tag=cookie-audit` in the admin UI.
+
+`HttpOnly` cookies are deliberately invisible to JavaScript. `Secure`,
+`SameSite`, `Domain`, `Path`, and expiry cannot be read from `document.cookie`
+either; inspect the `Set-Cookie` response headers with Burp or your proxy for
+those. The audit proves JavaScript readability, not every cookie flag.
+
+The snippet posts cross-origin to the audit endpoint. Keep
+`CORS_ALLOW_ORIGIN=*` or add the customer origin explicitly. Raw values are
+intentionally never transmitted; use the browser-only reveal or a
+`Set-Cookie`/proxy capture when you need to discuss a specific value.
 
 ### Returning a redirect instead of `200`
 
