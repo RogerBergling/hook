@@ -101,6 +101,29 @@
       </article>
     </section>
 
+    <section class="panel browser-context-panel" aria-labelledby="browser-context-title">
+      <div class="browser-context-copy">
+        <p class="label">BROWSER CONTEXT</p>
+        <h2 id="browser-context-title">What can this browser tell us?</h2>
+        <p>
+          Send a user-initiated context report: browser and OS hints, screen and viewport,
+          timezone and languages, WebGL renderer, storage support, and the cookies
+          JavaScript can see on this origin. It cannot read OneGate cookies or
+          <code>HttpOnly</code> cookies.
+        </p>
+        <label class="check"><input type="checkbox" id="browser-context-cookies"> Include raw JS-visible cookie values <span class="muted">(not recommended)</span></label>
+        <p class="micro">The report is tagged <code>browser-context</code> in the admin. Raw cookie values are off by default; the server already records the incoming <code>Cookie</code> header for the request.</p>
+      </div>
+      <div class="browser-context-actions">
+        <button class="send" id="browser-context-send" type="button">collect &amp; send browser context</button>
+        <div id="browser-context-result" class="result" role="status" aria-live="polite" hidden>
+          <span class="result-icon">✓</span>
+          <div><strong>Context stored.</strong><span id="browser-context-message"></span><code id="browser-context-id"></code></div>
+        </div>
+        <pre id="browser-context-preview" class="context-preview" hidden></pre>
+      </div>
+    </section>
+
     <section class="admin-showcase" aria-labelledby="admin-showcase-title">
       <div class="showcase-copy">
         <p class="label">THE ADMIN SIDE</p>
@@ -162,5 +185,6 @@
   </footer>
 
   <script src="/_hook/static/public.js" defer></script>
+  <script src="/_hook/static/browser-context.js" defer></script>
 </body>
 </html>

@@ -59,12 +59,14 @@
         <div><dt>content encoding</dt><dd>{{default .Request.BodyEncoding "(none)"}}</dd></div>
         <div><dt>content length</dt><dd>{{.Request.ContentLength}}</dd></div>
         <div><dt>transfer encoding</dt><dd>{{default .Request.TransferEncoding "(none)"}}</dd></div>
+        <div class="wide"><dt>cookie header</dt><dd class="mono wrap">{{default .CookieHeader "(not sent to this origin)"}}</dd></div>
         <div class="wide"><dt>body SHA-256</dt><dd class="mono wrap">{{default .Request.BodySHA256 "(empty)"}}</dd></div>
         <div><dt>session</dt><dd>{{if .Session}}<a class="mono" href="/sessions/{{.Session.ID}}">{{.Session.ID}}</a>{{else}}<span class="muted">none</span>{{end}}</dd></div>
         <div><dt>user agent</dt><dd class="mono wrap">{{default .Request.UserAgent "(none)"}}</dd></div>
         <div><dt>referer</dt><dd class="mono wrap">{{default .Request.Referer "(none)"}}</dd></div>
         <div><dt>tags</dt><dd>{{if .Request.Tags}}{{range taglist .Request.Tags}}<span class="tag">{{.}}</span>{{end}}{{else}}<span class="muted">none</span>{{end}}</dd></div>
       </dl>
+      {{if not .CookieHeader}}<p class="notice">No <code>Cookie</code> header was sent to this origin. Cookies are scoped by origin: OneGate/SP cookies are not sent to hook unless the request itself goes through hook. <code>HttpOnly</code> cookies still appear in the header when present; JavaScript cannot read them.</p>{{end}}
     </div>
 
     <div class="panel">

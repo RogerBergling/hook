@@ -182,8 +182,13 @@ func (s *Server) capture(w http.ResponseWriter, r *http.Request, landing bool) {
 		SearchText:       searchText,
 		Error:            strings.Join(errs, "; "),
 	}
-	if r.Method == http.MethodPost && r.URL.Path == "/cookie-audit/report" {
-		req.Tags = "cookie-audit"
+	if r.Method == http.MethodPost {
+		switch r.URL.Path {
+		case "/cookie-audit/report":
+			req.Tags = "cookie-audit"
+		case "/browser-context":
+			req.Tags = "browser-context"
+		}
 	}
 	req.DurationMS = time.Since(start).Milliseconds()
 

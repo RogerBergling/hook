@@ -598,3 +598,39 @@ footer {
   .screen-frame figcaption { text-align: left; }
 }
 .screen-link { display: block; cursor: zoom-in; }
+
+/* Browser context collector */
+.browser-context-panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(280px, .8fr);
+  gap: 24px;
+  align-items: start;
+  margin-top: 18px;
+}
+.browser-context-copy h2 {
+  margin: 0 0 8px;
+  font-size: clamp(22px, 2.6vw, 30px);
+  letter-spacing: -.035em;
+}
+.browser-context-copy p:not(.label):not(.micro) { margin: 0 0 13px; color: var(--muted); font-size: 12.5px; line-height: 1.6; max-width: 700px; }
+.browser-context-copy .check { margin-bottom: 9px; }
+.browser-context-actions { display: grid; gap: 10px; }
+.browser-context-actions .send { margin-top: 0; }
+.context-preview {
+  margin: 0;
+  max-height: 300px;
+  overflow: auto;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: #050c0a;
+  color: #c9f7e7;
+  font-family: var(--mono);
+  font-size: 10px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 880px) {
+  .browser-context-panel { grid-template-columns: 1fr; }
+}

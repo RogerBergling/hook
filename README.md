@@ -177,6 +177,29 @@ To capture an OneGate session cookie during a test, make the browser send the
 request through hook (form post, redirect, or proxy), or export the cookie from
 your own browser/devtools and replay it to a hook URL.
 
+The admin request detail always shows the incoming `Cookie` header or states
+that no cookie header was sent to that origin. That is the reliable source for
+cookies; there is no hidden cookie store.
+
+### Browser context reports
+
+The public start page has a **collect & send browser context** button. It is
+user-initiated and reports what the browser exposes to that page:
+
+- browser and OS hints, including User-Agent Client Hints (`platformVersion`,
+  architecture, bitness, model, full version list) where supported
+- screen, viewport, pixel ratio, color depth, timezone, languages
+- hardware concurrency, device memory, touch points
+- WebGL vendor/renderer and media preferences
+- storage estimate, local/session storage keys
+- `Cookie` names and JavaScript-visible values when the explicit raw-cookie
+  checkbox is enabled
+
+The report is stored as a normal request with the `browser-context` tag:
+`/requests?tag=browser-context`. Raw JS-visible cookie values are off by
+default. The server already records the incoming `Cookie` header on every
+request. Cross-origin and `HttpOnly` cookies remain inaccessible to the page.
+
 ### Cookie exposure audit
 
 Open `https://hook.example.com/_hook/cookie-audit`. The page lists every cookie

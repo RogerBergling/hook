@@ -64,6 +64,7 @@ func TestCaptureAnything(t *testing.T) {
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("X-Custom", "one")
 	req.Header.Set("X-Custom", "two")
+	req.Header.Set("Cookie", "session=abc123; theme=dark")
 	res, err := http.DefaultClient.Do(req)
 	if err != nil {
 		t.Fatal(err)
@@ -100,6 +101,9 @@ func TestCaptureAnything(t *testing.T) {
 	}
 	if len(fields) == 0 {
 		t.Fatalf("form fields not stored")
+	}
+	if len(got.Parsed.Cookies) != 2 || got.Parsed.Cookies[0].Name != "session" {
+		t.Fatalf("cookies not captured: %+v", got.Parsed.Cookies)
 	}
 }
 
@@ -175,8 +179,8 @@ func TestPublicPageAndHealth(t *testing.T) {
 	if res.StatusCode != 200 || !strings.Contains(string(body), "swallows everything") {
 		t.Fatalf("public page failed: status=%d", res.StatusCode)
 	}
-	if !strings.Contains(string(body), "include_visible_cookies") {
-		t.Fatalf("public page is missing the opt-in cookie control")
+	if !strings.Contains(string(body), "include_visible_cookies") || !strings.Contains(string(body), "browser-context-send") {
+		t.Fatalf("public page is missing the browser context controls")
 	}
 	if !strings.Contains(string(body), "/_hook/static/admin-dashboard.png") {
 		t.Fatalf("public page is missing the admin dashboard screenshot")
@@ -238,6 +242,27 @@ func TestCookieAuditPageAndReport(t *testing.T) {
 	}
 	if total != 1 || len(rows) != 1 {
 		t.Fatalf("cookie report was not tagged: total=%d", total)
+	}
+}
+
+func TestBrowserContextReportTagged(t *testing.T) {
+	cfg := testConfig(t)
+	ts, st := newTestServer(t, cfg)
+	report := `{"type":"browser-context","user_agent":"test","cookie_count":0,"cookie_names":[]}`
+	res, err := http.Post(ts.URL+"/browser-context", "application/json", strings.NewReader(report))
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if res.StatusCode != 200 {
+		t.Fatalf("browser context report status=%d", res.StatusCode)
+	}
+	rows, total, err := st.ListRequests(context.Background(), model.Filter{Tag: "browser-context", Limit: 10})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if total != 1 || len(rows) != 1 {
+		t.Fatalf("browser context report was not tagged: total=%d", total)
 	}
 }
 

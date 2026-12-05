@@ -22,16 +22,17 @@ import (
 
 type requestDetailData struct {
 	Base
-	Request     *model.Request
-	Session     *model.Session
-	Params      []paramGroup
-	Body        bodyView
-	Tokens      []tokenView
-	Curl        string
-	RawPreview  string
-	HTTPStatus  string
-	ContentType string
-	FieldCount  int
+	Request      *model.Request
+	Session      *model.Session
+	Params       []paramGroup
+	Body         bodyView
+	Tokens       []tokenView
+	Curl         string
+	RawPreview   string
+	HTTPStatus   string
+	ContentType  string
+	CookieHeader string
+	FieldCount   int
 }
 
 type paramGroup struct {
@@ -82,19 +83,29 @@ func (s *Server) requestDetail(w http.ResponseWriter, r *http.Request) {
 	}
 	groups := groupFields(fields)
 	data := requestDetailData{
-		Base:        s.base(r, fmt.Sprintf("Request #%d", req.ID), "requests"),
-		Request:     req,
-		Session:     session,
-		Params:      groups,
-		Body:        s.buildBodyView(req),
-		Tokens:      extractTokens(req, fields),
-		Curl:        buildCurl(req),
-		RawPreview:  rawPreview(req, s.cfg.PreviewBytes),
-		HTTPStatus:  fmt.Sprintf("%d %s", req.Status, http.StatusText(req.Status)),
-		ContentType: req.ContentType,
-		FieldCount:  len(fields),
+		Base:         s.base(r, fmt.Sprintf("Request #%d", req.ID), "requests"),
+		Request:      req,
+		Session:      session,
+		Params:       groups,
+		Body:         s.buildBodyView(req),
+		Tokens:       extractTokens(req, fields),
+		Curl:         buildCurl(req),
+		RawPreview:   rawPreview(req, s.cfg.PreviewBytes),
+		HTTPStatus:   fmt.Sprintf("%d %s", req.Status, http.StatusText(req.Status)),
+		ContentType:  req.ContentType,
+		CookieHeader: headerValue(req.Headers, "Cookie"),
+		FieldCount:   len(fields),
 	}
 	s.render(w, r, "request_detail", data)
+}
+
+func headerValue(headers []model.Header, name string) string {
+	for _, h := range headers {
+		if strings.EqualFold(h.Name, name) {
+			return h.Value
+		}
+	}
+	return ""
 }
 
 func groupFields(fields []model.FormFieldRow) []paramGroup {

@@ -121,10 +121,12 @@ bug bounty or guaranteed response SLA. Reports will be reviewed as time allows.
   counter. Biometric data never leaves the authenticator.
 - Admin exports contain metadata, notes, tags, and session IDs. Per-request raw
   downloads contain the complete captured request, including secrets.
-- The public landing page never queries or displays captured data. It only
-  accepts a demo form post. Its optional cookie checkbox reads
-  `document.cookie` only on explicit user action, only for the hook origin, and
-  cannot access cross-site or `HttpOnly` cookies.
+- The public landing page never queries or displays captured data. It accepts a
+  demo form post and a user-initiated browser-context report (UA/OS hints,
+  screen, timezone, WebGL, storage keys, and JS-visible cookie metadata). Raw
+  cookie values are opt-in. It cannot access cross-site or `HttpOnly` cookies.
+  Browser-context reports are tagged `browser-context` and may be
+  privacy-sensitive; purge them with the rest of the test data.
 - The cookie exposure audit (`/_hook/cookie-audit`) reads `document.cookie` on
   the hook origin and sends only cookie names, lengths, and SHA-256 hashes.
   Raw values are not transmitted. Running the copyable snippet on a customer
