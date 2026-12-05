@@ -26,6 +26,13 @@ type Config struct {
 	AdminPassword       string
 	AdminAPIToken       string
 	AdminAllowedCIDRs   []netip.Prefix
+	AdminSessionTTL     time.Duration
+	AdminCookieSecure   string
+	LoginMaxFailures    int
+	LoginWindow         time.Duration
+	WebAuthnRPID        string
+	WebAuthnRPName      string
+	WebAuthnOrigins     []string
 	TrustProxy          bool
 	TrustedProxyCIDRs   []netip.Prefix
 	PublicBaseURL       string
@@ -70,6 +77,13 @@ func Load() (cfg Config, err error) {
 		DBPath:             env("DB_PATH", "./data/hook.db"),
 		AdminUser:          env("ADMIN_USER", "admin"),
 		AdminAPIToken:      env("ADMIN_API_TOKEN", ""),
+		AdminSessionTTL:    envDuration("ADMIN_SESSION_TTL", 12*time.Hour),
+		AdminCookieSecure:  strings.ToLower(env("ADMIN_COOKIE_SECURE", "auto")),
+		LoginMaxFailures:   envInt("ADMIN_LOGIN_MAX_FAILURES", 10),
+		LoginWindow:        envDuration("ADMIN_LOGIN_WINDOW", 15*time.Minute),
+		WebAuthnRPID:       strings.TrimSpace(env("WEBAUTHN_RPID", "")),
+		WebAuthnRPName:     env("WEBAUTHN_RP_NAME", "hook admin"),
+		WebAuthnOrigins:    splitCSV(env("WEBAUTHN_ORIGINS", "")),
 		TrustProxy:         envBool("TRUST_PROXY", false),
 		PublicBaseURL:      strings.TrimRight(env("PUBLIC_BASE_URL", ""), "/"),
 		MaxBodyBytes:       envBytes("MAX_BODY_BYTES", 10<<20),
@@ -192,6 +206,38 @@ func (c Config) validate() error {
 	if c.AdminAPIToken != "" && len(c.AdminAPIToken) < 24 {
 		return fmt.Errorf("ADMIN_API_TOKEN must be at least 24 characters when set")
 	}
+	if c.AdminSessionTTL < 5*time.Minute {
+		return fmt.Errorf("ADMIN_SESSION_TTL must be at least 5m")
+	}
+	switch c.AdminCookieSecure {
+	case "auto", "true", "false":
+	default:
+		return fmt.Errorf("ADMIN_COOKIE_SECURE must be auto, true, or false")
+	}
+	if c.LoginMaxFailures < 1 || c.LoginMaxFailures > 10000 {
+		return fmt.Errorf("ADMIN_LOGIN_MAX_FAILURES must be between 1 and 10000")
+	}
+	if c.LoginWindow < time.Minute {
+		return fmt.Errorf("ADMIN_LOGIN_WINDOW must be at least 1m")
+	}
+	if (c.WebAuthnRPID == "") != (len(c.WebAuthnOrigins) == 0) {
+		return fmt.Errorf("WEBAUTHN_RPID and WEBAUTHN_ORIGINS must be set together")
+	}
+	if c.WebAuthnRPID != "" {
+		if strings.ContainsAny(c.WebAuthnRPID, "/: \t\r\n") {
+			return fmt.Errorf("WEBAUTHN_RPID must be a bare hostname without scheme or port")
+		}
+		for _, origin := range c.WebAuthnOrigins {
+			u, err := url.Parse(origin)
+			if err != nil || !u.IsAbs() || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.Path != "" {
+				return fmt.Errorf("WEBAUTHN_ORIGINS entry %q must be an absolute http(s) origin without a path", origin)
+			}
+			host := u.Hostname()
+			if host != c.WebAuthnRPID && !strings.HasSuffix(host, "."+c.WebAuthnRPID) {
+				return fmt.Errorf("WEBAUTHN_ORIGINS host %q is not within WEBAUTHN_RPID %q", host, c.WebAuthnRPID)
+			}
+		}
+	}
 	if c.TrustProxy && len(c.TrustedProxyCIDRs) == 0 {
 		return fmt.Errorf("TRUST_PROXY is enabled but TRUSTED_PROXY_CIDRS is empty")
 	}
@@ -234,6 +280,10 @@ func (c Config) LogSummary() []any {
 		"db_path", c.DBPath,
 		"admin_user", c.AdminUser,
 		"admin_cidrs", prefixStrings(c.AdminAllowedCIDRs),
+		"admin_session_ttl", c.AdminSessionTTL.String(),
+		"admin_cookie_secure", c.AdminCookieSecure,
+		"webauthn_rpid", c.WebAuthnRPID,
+		"webauthn_origins", strings.Join(c.WebAuthnOrigins, ","),
 		"trust_proxy", c.TrustProxy,
 		"max_body_bytes", c.MaxBodyBytes,
 		"retention_days", c.RetentionDays,
@@ -354,6 +404,17 @@ func parseCIDRs(raw string) ([]netip.Prefix, error) {
 		out = append(out, netip.PrefixFrom(a, a.BitLen()))
 	}
 	return out, nil
+}
+
+func splitCSV(raw string) []string {
+	parts := strings.Split(raw, ",")
+	out := make([]string, 0, len(parts))
+	for _, part := range parts {
+		if part = strings.TrimSpace(part); part != "" {
+			out = append(out, strings.TrimRight(part, "/"))
+		}
+	}
+	return out
 }
 
 func prefixStrings(prefixes []netip.Prefix) string {

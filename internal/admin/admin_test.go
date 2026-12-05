@@ -5,8 +5,10 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"net/http/cookiejar"
 	"net/http/httptest"
 	"net/netip"
+	"net/url"
 	"path/filepath"
 	"regexp"
 	"strconv"
@@ -21,6 +23,8 @@ import (
 	"github.com/RogerBergling/hook/internal/store"
 )
 
+const testAdminPassword = "test-password-123"
+
 func adminTestConfig(t *testing.T) config.Config {
 	t.Helper()
 	return config.Config{
@@ -28,13 +32,18 @@ func adminTestConfig(t *testing.T) config.Config {
 		AdminAddr:         ":0",
 		DBPath:            filepath.Join(t.TempDir(), "hook.db"),
 		AdminUser:         "admin",
-		AdminPassword:     "test-password-123",
+		AdminPassword:     testAdminPassword,
 		AdminAllowedCIDRs: []netip.Prefix{netip.MustParsePrefix("127.0.0.0/8")},
+		AdminSessionTTL:   time.Hour,
+		AdminCookieSecure: "false",
+		LoginMaxFailures:  100,
+		LoginWindow:       time.Minute,
 		MaxAdminBodyBytes: 1 << 20,
 		PreviewBytes:      256,
 		SessionGap:        30 * time.Minute,
 		RetentionDays:     30,
 		MaxDBBytes:        1 << 30,
+		WebAuthnRPName:    "hook admin test",
 	}
 }
 
@@ -87,70 +96,131 @@ func insertAdminTestRequest(t *testing.T, st *store.Store, body string) *model.R
 	return r
 }
 
-func TestAdminAuthAndCSRF(t *testing.T) {
-	cfg := adminTestConfig(t)
-	ts, st := newAdminTestServer(t, cfg)
-	r := insertAdminTestRequest(t, st, "hello")
-
-	client := &http.Client{CheckRedirect: func(req *http.Request, via []*http.Request) error {
+func newClient() *http.Client {
+	jar, _ := cookiejar.New(nil)
+	return &http.Client{Jar: jar, CheckRedirect: func(req *http.Request, via []*http.Request) error {
 		return http.ErrUseLastResponse
 	}}
-	res, err := client.Get(ts.URL + "/")
-	if err != nil {
-		t.Fatal(err)
-	}
-	res.Body.Close()
-	if res.StatusCode != 401 {
-		t.Fatalf("unauthorized status=%d", res.StatusCode)
-	}
+}
 
-	req, _ := http.NewRequest("GET", ts.URL+"/", nil)
-	req.SetBasicAuth("admin", "wrong-password")
-	res, _ = client.Do(req)
-	res.Body.Close()
-	if res.StatusCode != 401 {
-		t.Fatalf("wrong password status=%d", res.StatusCode)
-	}
-
-	req, _ = http.NewRequest("GET", ts.URL+"/", nil)
-	req.SetBasicAuth("admin", "test-password-123")
-	res, err = client.Do(req)
+func login(t *testing.T, client *http.Client, baseURL string) {
+	t.Helper()
+	res, err := client.Get(baseURL + "/login")
 	if err != nil {
 		t.Fatal(err)
 	}
 	body, _ := io.ReadAll(res.Body)
 	res.Body.Close()
 	if res.StatusCode != 200 {
-		t.Fatalf("authorized status=%d", res.StatusCode)
+		t.Fatalf("login page status=%d", res.StatusCode)
+	}
+	m := regexp.MustCompile(`name="csrf" value="([^"]+)"`).FindStringSubmatch(string(body))
+	if len(m) != 2 {
+		t.Fatalf("login csrf not found")
+	}
+	form := url.Values{
+		"csrf":     {m[1]},
+		"username": {"admin"},
+		"password": {testAdminPassword},
+		"next":     {"/"},
+	}
+	res, err = client.PostForm(baseURL+"/login", form)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("login status=%d location=%q", res.StatusCode, res.Header.Get("Location"))
+	}
+}
+
+func csrfFromDashboard(t *testing.T, client *http.Client, baseURL string) string {
+	t.Helper()
+	res, err := client.Get(baseURL + "/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := io.ReadAll(res.Body)
+	res.Body.Close()
+	if res.StatusCode != 200 {
+		t.Fatalf("dashboard status=%d", res.StatusCode)
 	}
 	m := regexp.MustCompile(`name="csrf-token" content="([^"]+)"`).FindStringSubmatch(string(body))
 	if len(m) != 2 {
-		t.Fatalf("csrf token not found")
+		t.Fatalf("session csrf not found")
 	}
-	csrf := m[1]
+	return m[1]
+}
+
+func TestAdminAuthAndCSRF(t *testing.T) {
+	cfg := adminTestConfig(t)
+	ts, st := newAdminTestServer(t, cfg)
+	r := insertAdminTestRequest(t, st, "hello")
+
+	client := newClient()
+	res, err := client.Get(ts.URL + "/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if res.StatusCode != http.StatusSeeOther || !strings.HasPrefix(res.Header.Get("Location"), "/login") {
+		t.Fatalf("unauthenticated dashboard status=%d location=%q", res.StatusCode, res.Header.Get("Location"))
+	}
+
+	// Wrong password is rejected without creating a session.
+	loginPage, _ := client.Get(ts.URL + "/login")
+	loginBody, _ := io.ReadAll(loginPage.Body)
+	loginPage.Body.Close()
+	m := regexp.MustCompile(`name="csrf" value="([^"]+)"`).FindStringSubmatch(string(loginBody))
+	bad, err := client.PostForm(ts.URL+"/login", url.Values{
+		"csrf": {m[1]}, "username": {"admin"}, "password": {"wrong-password"}, "next": {"/"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	bad.Body.Close()
+	if bad.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("wrong password status=%d", bad.StatusCode)
+	}
+
+	login(t, client, ts.URL)
+	csrf := csrfFromDashboard(t, client, ts.URL)
 
 	// Missing CSRF is rejected.
-	req, _ = http.NewRequest("POST", ts.URL+"/requests/"+strconv.FormatInt(r.ID, 10)+"/star", strings.NewReader("starred=1"))
+	req, _ := http.NewRequest("POST", ts.URL+"/requests/"+strconv.FormatInt(r.ID, 10)+"/star", strings.NewReader("starred=1"))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	req.SetBasicAuth("admin", "test-password-123")
 	res, _ = client.Do(req)
 	res.Body.Close()
-	if res.StatusCode != 403 {
+	if res.StatusCode != http.StatusForbidden {
 		t.Fatalf("missing CSRF status=%d", res.StatusCode)
 	}
 
 	// Valid CSRF succeeds.
 	req, _ = http.NewRequest("POST", ts.URL+"/requests/"+strconv.FormatInt(r.ID, 10)+"/star", strings.NewReader("csrf="+csrf+"&starred=1&return_to=/requests/"+strconv.FormatInt(r.ID, 10)))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	req.SetBasicAuth("admin", "test-password-123")
 	res, _ = client.Do(req)
 	res.Body.Close()
-	if res.StatusCode != 303 {
+	if res.StatusCode != http.StatusSeeOther {
 		t.Fatalf("valid CSRF status=%d", res.StatusCode)
 	}
 	got, _, err := st.GetRequest(context.Background(), r.ID)
 	if err != nil || !got.Starred {
 		t.Fatalf("star not saved: %+v err=%v", got, err)
+	}
+
+	// Logout removes the session.
+	res, err = client.PostForm(ts.URL+"/logout", url.Values{"csrf": {csrf}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("logout status=%d", res.StatusCode)
+	}
+	res, _ = client.Get(ts.URL + "/")
+	res.Body.Close()
+	if res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("session survived logout: %d", res.StatusCode)
 	}
 }
 
@@ -158,9 +228,7 @@ func TestAdminCIDRAllowlist(t *testing.T) {
 	cfg := adminTestConfig(t)
 	cfg.AdminAllowedCIDRs = []netip.Prefix{netip.MustParsePrefix("192.0.2.0/24")}
 	ts, _ := newAdminTestServer(t, cfg)
-	req, _ := http.NewRequest("GET", ts.URL+"/", nil)
-	req.SetBasicAuth("admin", "test-password-123")
-	res, err := http.DefaultClient.Do(req)
+	res, err := http.Get(ts.URL + "/")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -174,9 +242,9 @@ func TestAdminEscapesCapturedXSS(t *testing.T) {
 	cfg := adminTestConfig(t)
 	ts, st := newAdminTestServer(t, cfg)
 	r := insertAdminTestRequest(t, st, `<script>alert("xss")</script>`)
-	req, _ := http.NewRequest("GET", ts.URL+"/requests/"+strconv.FormatInt(r.ID, 10), nil)
-	req.SetBasicAuth("admin", "test-password-123")
-	res, err := http.DefaultClient.Do(req)
+	client := newClient()
+	login(t, client, ts.URL)
+	res, err := client.Get(ts.URL + "/requests/" + strconv.FormatInt(r.ID, 10))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -187,5 +255,30 @@ func TestAdminEscapesCapturedXSS(t *testing.T) {
 	}
 	if !strings.Contains(string(body), "&lt;script&gt;") {
 		t.Fatalf("escaped payload not present in detail page")
+	}
+}
+
+func TestLoginPageAndSecurityPage(t *testing.T) {
+	cfg := adminTestConfig(t)
+	ts, _ := newAdminTestServer(t, cfg)
+	client := newClient()
+	res, err := client.Get(ts.URL + "/login")
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := io.ReadAll(res.Body)
+	res.Body.Close()
+	if res.StatusCode != 200 || !strings.Contains(string(body), "Welcome back") {
+		t.Fatalf("login page failed: status=%d", res.StatusCode)
+	}
+	login(t, client, ts.URL)
+	sec, err := client.Get(ts.URL + "/security")
+	if err != nil {
+		t.Fatal(err)
+	}
+	secBody, _ := io.ReadAll(sec.Body)
+	sec.Body.Close()
+	if sec.StatusCode != 200 || !strings.Contains(string(secBody), "Passkeys") {
+		t.Fatalf("security page failed: status=%d", sec.StatusCode)
 	}
 }

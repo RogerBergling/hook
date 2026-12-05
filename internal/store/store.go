@@ -84,10 +84,13 @@ func (s *Store) migrate(ctx context.Context) error {
 	if err := s.db.QueryRowContext(ctx, "PRAGMA user_version").Scan(&version); err != nil {
 		return fmt.Errorf("read schema version: %w", err)
 	}
-	if version > 1 {
+	if version > 2 {
 		return fmt.Errorf("database schema version %d is newer than this build supports", version)
 	}
-	if version == 1 {
+	if version >= 1 {
+		if version < 2 {
+			return s.migrateV2(ctx)
+		}
 		return nil
 	}
 	tx, err := s.db.BeginTx(ctx, nil)
@@ -191,6 +194,47 @@ func (s *Store) migrate(ctx context.Context) error {
 	}
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("commit schema: %w", err)
+	}
+	return s.migrateV2(ctx)
+}
+
+func (s *Store) migrateV2(ctx context.Context) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin auth migration: %w", err)
+	}
+	defer tx.Rollback()
+	stmts := []string{
+		`CREATE TABLE admin_sessions (
+			token_hash TEXT PRIMARY KEY,
+			csrf TEXT NOT NULL,
+			username TEXT NOT NULL,
+			created_unix INTEGER NOT NULL,
+			expires_unix INTEGER NOT NULL,
+			last_seen_unix INTEGER NOT NULL,
+			ip TEXT NOT NULL DEFAULT '',
+			user_agent TEXT NOT NULL DEFAULT ''
+		)`,
+		`CREATE INDEX idx_admin_sessions_expires ON admin_sessions(expires_unix)`,
+		`CREATE TABLE passkeys (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			credential_id BLOB NOT NULL UNIQUE,
+			name TEXT NOT NULL DEFAULT '',
+			credential_json TEXT NOT NULL,
+			created_unix INTEGER NOT NULL,
+			last_used_unix INTEGER NOT NULL DEFAULT 0,
+			sign_count INTEGER NOT NULL DEFAULT 0
+		)`,
+		`CREATE INDEX idx_passkeys_created ON passkeys(created_unix DESC)`,
+		`PRAGMA user_version = 2`,
+	}
+	for _, stmt := range stmts {
+		if _, err := tx.ExecContext(ctx, stmt); err != nil {
+			return fmt.Errorf("apply auth schema: %w", err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit auth schema: %w", err)
 	}
 	return nil
 }

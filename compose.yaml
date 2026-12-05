@@ -21,6 +21,9 @@ services:
       - ALL
     tmpfs:
       - /tmp:size=16m,mode=1777
+    # The admin listener now uses a web login (password + optional passkeys).
+    # Keep it on loopback and terminate TLS at the reverse proxy. Passkeys
+    # require WEBAUTHN_RPID/WEBAUTHN_ORIGINS to match the public HTTPS origin.
     ports:
       - "${CAPTURE_PORT:-8080}:8080"
       - "${ADMIN_BIND_IP:-127.0.0.1}:${ADMIN_PORT:-9090}:9090"

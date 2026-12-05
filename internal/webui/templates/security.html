@@ -1,0 +1,103 @@
+{{define "content"}}
+<section class="page-head">
+  <div>
+    <p class="eyebrow">account &amp; authentication</p>
+    <h1>Security</h1>
+    <p class="sub">Password login remains available. Add passkeys for faster, phishing-resistant sign-in on this admin origin.</p>
+  </div>
+  <div class="head-actions">
+    <a class="btn" href="/help">help</a>
+  </div>
+</section>
+
+<div class="two-col">
+  <section class="panel">
+    <div class="panel-head"><div><h2>Current session</h2><p>Server-side session; only a hashed token is stored.</p></div></div>
+    <dl class="meta-grid">
+      <div><dt>user</dt><dd class="mono">{{.Session.Username}}</dd></div>
+      <div><dt>session id</dt><dd class="mono">{{short .Session.TokenHash 16}}</dd></div>
+      <div><dt>created</dt><dd>{{template "time" (unixms .Session.CreatedUnix)}}</dd></div>
+      <div><dt>expires</dt><dd>{{template "time" (unixms .Session.ExpiresUnix)}}</dd></div>
+      <div><dt>client IP</dt><dd class="mono">{{default .Session.IP "(unknown)"}}</dd></div>
+      <div class="wide"><dt>user agent</dt><dd class="mono wrap">{{default .Session.UserAgent "(empty)"}}</dd></div>
+    </dl>
+    <p class="hint">Signing out deletes this session immediately. Sessions expire automatically after the configured TTL.</p>
+  </section>
+
+  <section class="panel">
+    <div class="panel-head"><div><h2>Password fallback</h2><p>Always available.</p></div></div>
+    <p class="sub">The admin password is checked constant-time by the login handler. Failed attempts are rate-limited per socket peer.</p>
+    <div class="stack">
+      <a class="btn" href="/requests?starred=1">review starred requests</a>
+      <a class="btn" href="/audit">review audit log</a>
+    </div>
+  </section>
+</div>
+
+<section class="panel">
+  <div class="panel-head">
+    <div><h2>Passkeys</h2><p>WebAuthn credentials registered for this admin account.</p></div>
+    <span class="panel-tag">{{len .Passkeys}}</span>
+  </div>
+  {{if .WebAuthnEnabled}}
+    {{if .Passkeys}}
+    <div class="table-wrap">
+      <table class="data">
+        <thead><tr><th>name</th><th>created</th><th>last used</th><th class="num">sign count</th><th></th></tr></thead>
+        <tbody>
+        {{range .Passkeys}}
+          <tr>
+            <td><strong>{{.Name}}</strong></td>
+            <td class="nowrap">{{template "time" (unixms .CreatedUnix)}}</td>
+            <td class="nowrap">{{if gt .LastUsedUnix 0}}{{template "time" (unixms .LastUsedUnix)}}{{else}}<span class="muted">never</span>{{end}}</td>
+            <td class="num">{{.SignCount}}</td>
+            <td>
+              <form method="post" action="/security/passkeys/{{.ID}}/delete" data-confirm="Remove passkey {{.Name}}? You can still sign in with your password.">
+                <input type="hidden" name="csrf" value="{{$.CSRF}}">
+                <input type="hidden" name="return_to" value="/security">
+                <button class="btn tiny danger" type="submit">remove</button>
+              </form>
+            </td>
+          </tr>
+        {{end}}
+        </tbody>
+      </table>
+    </div>
+    {{else}}
+      <p class="empty">No passkeys yet. Add one below.</p>
+    {{end}}
+
+    {{if .PasskeyOriginOK}}
+    <form id="passkey-form" class="passkey-add" method="post" action="/passkeys/register/begin">
+      <input type="hidden" name="csrf" value="{{.CSRF}}">
+      <label class="field">passkey name
+        <input name="name" id="passkey-name" maxlength="100" placeholder="YubiKey or laptop fingerprint" autocomplete="off">
+      </label>
+      <button class="btn primary" id="passkey-add" type="submit">add passkey</button>
+    </form>
+    <div id="passkey-error" class="flash error" role="status" aria-live="polite" hidden></div>
+    <p class="hint">RP ID: <code>{{default .RPID "(not configured)"}}</code> · origins: <code>{{default .Origins "(not configured)"}}</code></p>
+    {{else}}
+    <div class="notice">
+      Passkeys must be added from the configured public origin <code>{{default .Origins "(not configured)"}}</code>.
+      This page is <code>{{.CurrentOrigin}}</code>, so registration is disabled here. Use password login through the public HTTPS admin URL.
+    </div>
+    {{end}}
+  {{else}}
+    <div class="notice">
+      Passkeys are disabled because <code>WEBAUTHN_RPID</code> and <code>WEBAUTHN_ORIGINS</code> are not set. Password login is unaffected.
+    </div>
+    <p class="hint">Set both values to the public HTTPS origin of this admin listener, restart the container, then reload this page. Example: <code>WEBAUTHN_RPID=admin.example.com</code> and <code>WEBAUTHN_ORIGINS=https://admin.example.com</code>.</p>
+  {{end}}
+</section>
+
+<section class="panel">
+  <div class="panel-head"><div><h2>Session security</h2><p>What protects this listener.</p></div></div>
+  <ul class="plain-list">
+    <li>The browser holds an opaque <code>HttpOnly</code> session cookie; the database stores only its SHA-256 hash.</li>
+    <li>Every mutating form carries a per-session CSRF token. Cross-origin API access is not enabled.</li>
+    <li>The admin listener still enforces <code>ADMIN_ALLOWED_CIDRS</code> against the socket peer, and failed password/passkey attempts are rate-limited.</li>
+    <li>Passkeys are origin-bound. Use the public HTTPS admin origin; an SSH tunnel to <code>127.0.0.1</code> will not match a different RP ID.</li>
+  </ul>
+</section>
+{{end}}

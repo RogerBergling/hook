@@ -355,7 +355,7 @@ table.data.compact th, table.data.compact td { padding: 7px 9px; }
   .filters .field.grow { grid-column: span 2; }
 }
 @media (max-width: 560px) {
-  .top-actions .quiet, .top-actions .user { display: none; }
+  .top-actions > a.quiet, .top-actions .user { display: none; }
   .stat-grid { grid-template-columns: 1fr 1fr; }
   .stat { padding: 12px; }
   .filters { grid-template-columns: 1fr; }
@@ -374,4 +374,83 @@ table.data.compact th, table.data.compact td { padding: 7px 9px; }
   html { scroll-behavior: auto; }
   .live-dot { animation: none; }
   * { transition: none !important; }
+}
+
+/* -------------------------------------------------------------------------
+   Login and passkeys
+   ------------------------------------------------------------------------- */
+.logout { margin: 0; }
+.logout-btn { background: none; border: 0; padding: 0; cursor: pointer; font: inherit; }
+.logout-btn:hover { color: var(--mint); }
+
+.login-body {
+  min-height: 100vh;
+  background:
+    radial-gradient(1000px 650px at 18% 0%, rgba(143, 255, 207, .12), transparent 60%),
+    radial-gradient(800px 600px at 100% 20%, rgba(214, 255, 114, .07), transparent 55%),
+    var(--bg);
+  overflow-x: hidden;
+}
+.login-aurora {
+  position: fixed; inset: -20% -10% auto -10%; height: 70vh;
+  background: radial-gradient(closest-side at 25% 45%, rgba(79,216,163,.12), transparent),
+              radial-gradient(closest-side at 72% 20%, rgba(214,255,114,.07), transparent);
+  filter: blur(35px); pointer-events: none;
+}
+.login-shell {
+  position: relative; z-index: 1;
+  display: grid; grid-template-columns: minmax(0, 1fr) 430px;
+  gap: 55px; align-items: center;
+  width: min(1120px, calc(100% - 56px));
+  min-height: 100vh;
+  margin: 0 auto; padding: 48px 0;
+}
+.login-intro { max-width: 560px; }
+.login-brand { display: inline-flex; margin-bottom: 60px; }
+.login-intro h1 {
+  margin: 0 0 18px;
+  font-size: clamp(42px, 5.4vw, 72px);
+  line-height: .98;
+  letter-spacing: -.055em;
+  font-weight: 640;
+}
+.login-lede { max-width: 520px; color: var(--muted); font-size: 14px; line-height: 1.7; }
+.login-points { display: grid; gap: 9px; margin-top: 28px; color: var(--faint); font-family: var(--mono); font-size: 10.5px; }
+.login-points b { color: var(--mint); margin-right: 8px; font-weight: 500; }
+.login-version { margin-top: 55px; color: var(--faint); font-family: var(--mono); font-size: 10px; }
+.login-card {
+  border: 1px solid var(--line-2);
+  border-radius: 17px;
+  background: linear-gradient(160deg, rgba(15,33,28,.92), rgba(8,18,15,.95));
+  box-shadow: 0 35px 90px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.04);
+  padding: 26px;
+}
+.login-card-head h2 { margin: 0 0 5px; font-size: 27px; letter-spacing: -.04em; }
+.login-card-head p:not(.eyebrow) { margin: 0; color: var(--faint); font-size: 12px; line-height: 1.55; }
+.login-card .flash { margin: 16px 0 0; }
+.login-form { margin-top: 20px; }
+.login-form .btn.big { margin-top: 4px; }
+.login-divider { display: flex; align-items: center; gap: 10px; margin: 17px 0; color: var(--faint); font-family: var(--mono); font-size: 9px; text-transform: uppercase; letter-spacing: .1em; }
+.login-divider::before, .login-divider::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+.passkey-btn { width: 100%; padding: 10px 12px; color: var(--mint); border-color: var(--line-2); }
+.passkey-btn:disabled { opacity: .45; cursor: not-allowed; }
+.login-hint { margin-top: 11px; }
+.login-foot { margin: 21px 0 0; padding-top: 15px; border-top: 1px solid var(--line); color: var(--faint); font-size: 10px; line-height: 1.55; }
+.login-foot code { font-size: 9.5px; }
+.passkey-add { display: flex; align-items: flex-end; gap: 10px; margin-top: 15px; }
+.passkey-add .field { flex: 1; max-width: 420px; }
+.passkey-add .btn { margin-bottom: 1px; }
+
+@media (max-width: 880px) {
+  .login-shell { grid-template-columns: 1fr; gap: 28px; padding: 28px 0 45px; }
+  .login-intro { max-width: 640px; }
+  .login-brand { margin-bottom: 36px; }
+  .login-version { display: none; }
+  .login-card { width: min(430px, 100%); }
+}
+@media (max-width: 560px) {
+  .login-shell { width: calc(100% - 32px); }
+  .login-card { padding: 20px; }
+  .passkey-add { flex-direction: column; align-items: stretch; }
+  .passkey-add .field { max-width: none; }
 }

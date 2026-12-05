@@ -22,24 +22,27 @@ import (
 
 	"github.com/RogerBergling/hook/internal/config"
 	"github.com/RogerBergling/hook/internal/events"
-	"github.com/RogerBergling/hook/internal/id"
 	"github.com/RogerBergling/hook/internal/store"
 	"github.com/RogerBergling/hook/internal/webui"
+	"github.com/go-webauthn/webauthn/webauthn"
 )
 
 // Server is the admin HTTP application.
 type Server struct {
-	cfg       config.Config
-	store     *store.Store
-	log       *slog.Logger
-	hub       *events.Hub
-	version   string
-	pages     map[string]*template.Template
-	static    http.Handler
-	mux       *http.ServeMux
-	csrf      string
-	started   time.Time
-	adminHits atomic.Int64
+	cfg          config.Config
+	store        *store.Store
+	log          *slog.Logger
+	hub          *events.Hub
+	version      string
+	pages        map[string]*template.Template
+	loginPage    *template.Template
+	static       http.Handler
+	mux          *http.ServeMux
+	webauthn     *webauthn.WebAuthn
+	challenges   *challengeStore
+	loginLimiter *loginLimiter
+	started      time.Time
+	adminHits    atomic.Int64
 }
 
 // New constructs the admin server and parses its embedded templates.
@@ -49,17 +52,26 @@ func New(cfg config.Config, st *store.Store, log *slog.Logger, hub *events.Hub, 
 		return nil, fmt.Errorf("admin assets: %w", err)
 	}
 	s := &Server{
-		cfg:     cfg,
-		store:   st,
-		log:     log,
-		hub:     hub,
-		version: version,
-		static:  http.StripPrefix("/static/", http.FileServer(http.FS(staticFS))),
-		mux:     http.NewServeMux(),
-		csrf:    id.New(24),
-		started: time.Now(),
+		cfg:          cfg,
+		store:        st,
+		log:          log,
+		hub:          hub,
+		version:      version,
+		static:       http.StripPrefix("/static/", http.FileServer(http.FS(staticFS))),
+		mux:          http.NewServeMux(),
+		challenges:   newChallengeStore(),
+		loginLimiter: newLoginLimiter(cfg.LoginMaxFailures, cfg.LoginWindow),
+		started:      time.Now(),
 	}
+	w, err := newWebAuthn(cfg)
+	if err != nil {
+		return nil, fmt.Errorf("configure WebAuthn: %w", err)
+	}
+	s.webauthn = w
 	if err := s.parseTemplates(); err != nil {
+		return nil, err
+	}
+	if err := s.initLoginPage(); err != nil {
 		return nil, err
 	}
 	s.routes()
@@ -73,7 +85,7 @@ func (s *Server) Handler() http.Handler {
 }
 
 func (s *Server) parseTemplates() error {
-	pages := []string{"dashboard", "requests", "request_detail", "sessions", "session_detail", "purge", "audit", "help", "error"}
+	pages := []string{"dashboard", "requests", "request_detail", "sessions", "session_detail", "purge", "audit", "help", "security", "error"}
 	s.pages = make(map[string]*template.Template, len(pages))
 	for _, page := range pages {
 		t, err := template.New("layout").Funcs(templateFuncs()).ParseFS(webui.Templates,
@@ -105,6 +117,16 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("POST /purge", s.purge)
 	s.mux.HandleFunc("GET /audit", s.auditPage)
 	s.mux.HandleFunc("GET /help", s.helpPage)
+	s.mux.HandleFunc("GET /security", s.securityPage)
+	s.mux.HandleFunc("POST /security/passkeys/{id}/delete", s.deletePasskey)
+	s.mux.HandleFunc("GET /login", s.serveLogin)
+	s.mux.HandleFunc("POST /login", s.login)
+	s.mux.HandleFunc("GET /login/passkey/begin", s.beginPasskeyLogin)
+	s.mux.HandleFunc("POST /login/passkey/begin", s.beginPasskeyLogin)
+	s.mux.HandleFunc("POST /login/passkey/finish", s.finishPasskeyLogin)
+	s.mux.HandleFunc("POST /logout", s.logout)
+	s.mux.HandleFunc("POST /passkeys/register/begin", s.beginPasskeyRegistration)
+	s.mux.HandleFunc("POST /passkeys/register/finish", s.finishPasskeyRegistration)
 	s.mux.HandleFunc("GET /export", s.export)
 	s.mux.HandleFunc("GET /events", s.events)
 	s.mux.HandleFunc("GET /metrics", s.metrics)
@@ -119,6 +141,7 @@ type Base struct {
 	Title   string
 	Active  string
 	CSRF    string
+	User    string
 	Version string
 	Now     time.Time
 	Flash   string
@@ -126,10 +149,17 @@ type Base struct {
 }
 
 func (s *Server) base(r *http.Request, title, active string) Base {
+	user := s.cfg.AdminUser
+	csrf := ""
+	if session := sessionFrom(r); session != nil {
+		user = session.Username
+		csrf = session.CSRF
+	}
 	return Base{
 		Title:   title,
 		Active:  active,
-		CSRF:    s.csrf,
+		CSRF:    csrf,
+		User:    user,
 		Version: s.version,
 		Now:     time.Now().UTC(),
 		Flash:   r.URL.Query().Get("flash"),
@@ -206,28 +236,39 @@ func (s *Server) authMiddleware(next http.Handler) http.Handler {
 		// Limit admin request bodies before any handler parses forms.
 		r.Body = http.MaxBytesReader(w, r.Body, s.cfg.MaxAdminBodyBytes)
 
-		if r.URL.Path == "/healthz" || r.URL.Path == "/readyz" {
+		if s.publicAdminPath(r) {
 			next.ServeHTTP(w, r)
 			return
 		}
 
-		method, ok := s.authenticate(r)
+		method, session, ok := s.authenticate(r)
 		if !ok {
-			s.log.Warn("admin authentication failed", "peer", peer, "path", r.URL.Path)
-			w.Header().Set("WWW-Authenticate", `Basic realm="hook admin", charset="UTF-8"`)
+			s.log.Warn("admin authentication required", "peer", peer, "path", r.URL.Path)
+			if wantsHTMLRedirect(r) {
+				nextPath := r.URL.RequestURI()
+				http.Redirect(w, r, "/login?next="+url.QueryEscape(nextPath), http.StatusSeeOther)
+				return
+			}
 			http.Error(w, "Unauthorized", http.StatusUnauthorized)
 			return
 		}
+		if method == "bearer" && !bearerAllowedPath(r.URL.Path) {
+			http.Error(w, "bearer tokens are only accepted for metrics, exports, and events", http.StatusForbidden)
+			return
+		}
+		if session != nil {
+			r = withSession(r, session)
+		}
 		if isMutating(r.Method) && method != "bearer" {
-			if err := r.ParseForm(); err != nil {
-				s.renderError(w, r, http.StatusBadRequest, "Could not parse form.")
-				return
-			}
 			token := r.Header.Get("X-Hook-CSRF")
 			if token == "" {
+				if err := r.ParseForm(); err != nil {
+					s.renderError(w, r, http.StatusBadRequest, "Could not parse form.")
+					return
+				}
 				token = r.Form.Get("csrf")
 			}
-			if !constantTimeEqual(token, s.csrf) {
+			if session == nil || !constantTimeEqual(token, session.CSRF) {
 				s.renderError(w, r, http.StatusForbidden, "Invalid or missing CSRF token. Reload the page and try again.")
 				return
 			}
@@ -237,22 +278,31 @@ func (s *Server) authMiddleware(next http.Handler) http.Handler {
 	})
 }
 
-func (s *Server) authenticate(r *http.Request) (string, bool) {
-	if s.cfg.AdminAPIToken != "" {
-		auth := r.Header.Get("Authorization")
-		if strings.HasPrefix(auth, "Bearer ") {
-			if constantTimeEqual(strings.TrimPrefix(auth, "Bearer "), s.cfg.AdminAPIToken) {
-				return "bearer", true
-			}
-		}
+func bearerAllowedPath(path string) bool {
+	switch path {
+	case "/metrics", "/export", "/events":
+		return true
+	default:
+		return false
 	}
-	user, pass, ok := r.BasicAuth()
-	if !ok {
-		return "", false
+}
+
+func (s *Server) publicAdminPath(r *http.Request) bool {
+	switch r.URL.Path {
+	case "/login", "/login/passkey/begin", "/login/passkey/finish", "/healthz", "/readyz":
+		return true
 	}
-	userOK := constantTimeEqual(user, s.cfg.AdminUser)
-	passOK := constantTimeEqual(pass, s.cfg.AdminPassword)
-	return "basic", userOK && passOK
+	return strings.HasPrefix(r.URL.Path, "/static/")
+}
+
+func wantsHTMLRedirect(r *http.Request) bool {
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		return false
+	}
+	if strings.Contains(strings.ToLower(r.Header.Get("Accept")), "text/html") {
+		return true
+	}
+	return r.URL.Path == "/"
 }
 
 func (s *Server) allowed(peer string) bool {
@@ -376,7 +426,11 @@ func (s *Server) audit(ctx context.Context, r *http.Request, action, details str
 	// Do not lose the audit entry because the browser closed the connection.
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancel()
-	if err := s.store.AddAudit(ctx, s.cfg.AdminUser, action, details); err != nil {
+	actor := s.cfg.AdminUser
+	if session := sessionFrom(r); session != nil {
+		actor = session.Username
+	}
+	if err := s.store.AddAudit(ctx, actor, action, details); err != nil {
 		s.log.Error("write audit log", "action", action, "err", err)
 	}
 }

@@ -133,12 +133,19 @@ func run() error {
 
 func retentionLoop(ctx context.Context, logger *slog.Logger, st *store.Store, cfg config.Config) {
 	if cfg.RetentionDays == 0 && cfg.MaxDBBytes == 0 {
-		logger.Info("retention disabled")
-		return
+		logger.Info("request retention disabled; auth session cleanup remains active")
 	}
 	run := func() {
 		runCtx, cancel := context.WithTimeout(ctx, 10*time.Minute)
 		defer cancel()
+		if n, err := st.DeleteExpiredAdminSessions(runCtx); err != nil {
+			logger.Error("expired admin session cleanup failed", "err", err)
+		} else if n > 0 {
+			logger.Info("expired admin sessions removed", "count", n)
+		}
+		if cfg.RetentionDays == 0 && cfg.MaxDBBytes == 0 {
+			return
+		}
 		res, err := st.EnforceRetention(runCtx, cfg.RetentionDays, cfg.MaxDBBytes)
 		if err != nil {
 			logger.Error("retention pass failed", "err", err)

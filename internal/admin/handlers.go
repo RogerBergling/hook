@@ -570,27 +570,33 @@ func (s *Server) auditPage(w http.ResponseWriter, r *http.Request) {
 
 type helpData struct {
 	Base
-	CaptureAddr   string
-	AdminAddr     string
-	MaxBodyBytes  int64
-	RetentionDays int
-	MaxDBBytes    int64
-	AllowedCIDRs  string
-	TrustProxy    bool
-	Version       string
+	CaptureAddr     string
+	AdminAddr       string
+	MaxBodyBytes    int64
+	RetentionDays   int
+	MaxDBBytes      int64
+	AllowedCIDRs    string
+	TrustProxy      bool
+	Version         string
+	SessionTTL      string
+	WebAuthnRPID    string
+	WebAuthnEnabled bool
 }
 
 func (s *Server) helpPage(w http.ResponseWriter, r *http.Request) {
 	data := helpData{
-		Base:          s.base(r, "Help", "help"),
-		CaptureAddr:   s.cfg.CaptureAddr,
-		AdminAddr:     s.cfg.AdminAddr,
-		MaxBodyBytes:  s.cfg.MaxBodyBytes,
-		RetentionDays: s.cfg.RetentionDays,
-		MaxDBBytes:    s.cfg.MaxDBBytes,
-		AllowedCIDRs:  prefixList(s.cfg.AdminAllowedCIDRs),
-		TrustProxy:    s.cfg.TrustProxy,
-		Version:       s.version,
+		Base:            s.base(r, "Help", "help"),
+		CaptureAddr:     s.cfg.CaptureAddr,
+		AdminAddr:       s.cfg.AdminAddr,
+		MaxBodyBytes:    s.cfg.MaxBodyBytes,
+		RetentionDays:   s.cfg.RetentionDays,
+		MaxDBBytes:      s.cfg.MaxDBBytes,
+		AllowedCIDRs:    prefixList(s.cfg.AdminAllowedCIDRs),
+		TrustProxy:      s.cfg.TrustProxy,
+		Version:         s.version,
+		SessionTTL:      s.cfg.AdminSessionTTL.String(),
+		WebAuthnRPID:    s.cfg.WebAuthnRPID,
+		WebAuthnEnabled: s.webauthn != nil,
 	}
 	s.render(w, r, "help", data)
 }

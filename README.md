@@ -48,7 +48,7 @@ and purge what was captured.
                 │                   │
                 ▼                   ▼
        :8080 public capture    :9090 admin (private)
-       any method, any path    Basic auth + CIDR allowlist
+       any method, any path    Web login + passkeys + CIDR
                 │                   │
                 └─────────┬─────────┘
                           ▼
@@ -96,6 +96,8 @@ ssh -L 9090:127.0.0.1:9090 user@your-server
 ```
 
 The admin username defaults to `admin`; the password is the value in `.env`.
+Use the public HTTPS admin origin if you want to use passkeys; an SSH tunnel to
+`127.0.0.1` is password-only unless you configure a local WebAuthn RP ID.
 
 ### 3. Send it something
 
@@ -278,6 +280,37 @@ the proxy. The admin listener also enforces `ADMIN_ALLOWED_CIDRS` against the
 reverse proxy in front of the admin port will therefore appear as a private
 proxy IP and pass the allowlist — restrict the route at the proxy as well.
 
+## Admin web login and passkeys
+
+The admin listener no longer uses HTTP Basic authentication. Open the admin URL
+in a browser and sign in with `ADMIN_USER` / `ADMIN_PASSWORD`. The server creates
+an opaque, `HttpOnly`, `SameSite=Lax` session cookie and stores only its SHA-256
+hash in SQLite. Sessions expire after `ADMIN_SESSION_TTL` and are deleted on
+logout. Mutations use a per-session CSRF token.
+
+Passkeys (WebAuthn) are optional. Password login remains available as a fallback:
+
+1. Set `WEBAUTHN_RPID` to the bare admin hostname (for example
+   `admin.example.com`).
+2. Set `WEBAUTHN_ORIGINS` to the exact public admin origin (for example
+   `https://admin.example.com`; include a non-default port if used).
+3. Terminate TLS at the reverse proxy, set `TRUST_PROXY=true` when the proxy is
+   the immediate peer, and restart hook.
+4. Sign in with your password, open **Security**, and add a passkey.
+5. Sign out and use **Sign in with a passkey** on the login page.
+
+Passkeys are bound to the origin. An SSH tunnel to `http://127.0.0.1:9090`
+will not match a public RP ID; use password login for that path, or configure a
+local WebAuthn RP ID for local development.
+
+| Login | Passkey management |
+| --- | --- |
+| ![hook admin login](docs/screenshots/admin-login.png) | ![Passkey management in the security page](docs/screenshots/security-passkeys.png) |
+
+![hook admin dashboard with demo traffic](internal/webui/public/admin-dashboard.png)
+
+*Screenshots use a local demo instance and documentation IP addresses only.*
+
 ## Admin application
 
 - **Dashboard**: totals, 24-hour activity, top clients/paths, storage, retention.
@@ -286,7 +319,8 @@ proxy IP and pass the allowlist — restrict the route at the proxy as well.
 - **Request detail**: overview, headers, params, body, decoded tokens, raw,
   notes/tags, replay curl, downloads.
 - **Sessions**: IP + user-agent flows, labels, notes, stars, session delete.
-- **Audit log**: admin mutations (star, note, delete, purge).
+- **Security**: current login session, password fallback, add/remove passkeys.
+- **Audit log**: admin mutations (star, note, delete, purge, passkey changes).
 - **Purge**: all data, older than N days, or one client IP, with optional audit
   wipe and typed confirmation.
 - **Metrics**: Prometheus text at `/metrics` (authenticated).
@@ -301,8 +335,8 @@ curl -H 'Authorization: Bearer <token>' https://admin.internal/metrics
 curl -H 'Authorization: Bearer <token>' 'https://admin.internal/export?format=json&ip=203.0.113.9'
 ```
 
-Bearer requests skip CSRF. Mutating UI routes still use the browser form and
-CSRF token. The admin UI itself uses HTTP Basic authentication.
+Bearer requests skip CSRF and are only accepted for `/metrics`, `/export`, and
+`/events`. The admin UI itself uses the browser session from the web login.
 
 ## Configuration
 
@@ -311,10 +345,17 @@ the complete annotated set. The most important:
 
 | Variable | Default | Description |
 | --- | --- | --- |
-| `ADMIN_PASSWORD` | **required** | Admin password, min 12 chars. `ADMIN_PASSWORD_FILE` is also supported. |
-| `ADMIN_USER` | `admin` | Basic-auth username. |
-| `ADMIN_API_TOKEN` | empty | Optional bearer token for API use. |
+| `ADMIN_PASSWORD` | **required** | Web login password, min 12 chars. `ADMIN_PASSWORD_FILE` is also supported. |
+| `ADMIN_USER` | `admin` | Web login username. |
+| `ADMIN_SESSION_TTL` | `12h` | Browser session lifetime. |
+| `ADMIN_COOKIE_SECURE` | `auto` | `auto`, `true`, or `false` for the session cookie `Secure` flag. |
+| `ADMIN_LOGIN_MAX_FAILURES` | `10` | Failed password/passkey attempts per socket peer before throttling. |
+| `ADMIN_LOGIN_WINDOW` | `15m` | Failure window for the login limiter. |
+| `ADMIN_API_TOKEN` | empty | Optional bearer token for metrics/export/events only. |
 | `ADMIN_ALLOWED_CIDRS` | loopback + private | Socket-peer allowlist for the admin listener. Empty = allow all. |
+| `WEBAUTHN_RPID` | empty | Bare admin hostname; empty disables passkeys. |
+| `WEBAUTHN_RP_NAME` | `hook admin` | Name shown by authenticators. |
+| `WEBAUTHN_ORIGINS` | empty | Comma-separated public HTTPS admin origins. |
 | `CAPTURE_ADDR` | `:8080` | Public capture listener. |
 | `ADMIN_ADDR` | `:9090` | Admin listener. |
 | `DB_PATH` | `./data/hook.db` | SQLite path (Compose sets `/data/hook.db`). |
@@ -349,10 +390,11 @@ the complete annotated set. The most important:
   can store requests until the retention cap removes old data. Protect it with
   network policy/WAF/rate limiting if it is internet-facing, and keep the
   database cap conservative.
-- The admin listener uses HTTP Basic auth with a constant-time password check,
-  a socket-peer CIDR allowlist, CSRF tokens for mutations, same-origin form posts,
-  strict security headers, and a restrictive CSP. Use TLS in front of
-  it or access it over a tunnel.
+- The admin listener uses a web login with a constant-time password check,
+  server-side sessions (only token hashes stored), optional passkeys, a
+  socket-peer CIDR allowlist, per-session CSRF tokens, same-origin form posts,
+  strict security headers, and a restrictive CSP. Use TLS in front of it or
+  access it over a tunnel.
 - All captured values are untrusted and HTML-escaped by `html/template`.
   Captured scripts are never executed in the admin UI.
 - The SQLite file is created `0600` in a `0700` directory. Volume/disk

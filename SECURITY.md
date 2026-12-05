@@ -29,8 +29,9 @@ bug bounty or guaranteed response SLA. Reports will be reviewed as time allows.
   an accepted design trade-off; use network controls or a WAF in front if the
   endpoint is exposed to the internet.
 - The admin listener is the sensitive boundary. It must not be reachable from
-  untrusted networks. It uses Basic auth, a socket-peer CIDR allowlist, CSRF
-  tokens, security headers, and escaped output.
+  untrusted networks. It uses a web login with server-side sessions, optional
+  passkeys, a socket-peer CIDR allowlist, per-session CSRF tokens, security
+  headers, and escaped output.
 - Captured data is untrusted. Stored XSS, SQL injection, header injection, and
   path traversal are treated as vulnerabilities. The admin app uses
   parameterized queries, `html/template` escaping, strict CSP, and DB-backed
@@ -38,9 +39,9 @@ bug bounty or guaranteed response SLA. Reports will be reviewed as time allows.
 - Reverse-proxy header handling: forwarding headers are ignored unless the
   immediate peer is in `TRUSTED_PROXY_CIDRS`. The admin allowlist checks the
   socket peer only.
-- Destructive actions require authentication and (for Basic-auth sessions) a
-  CSRF token. Bearer API requests skip CSRF because browsers do not attach
-  bearer tokens automatically.
+- Destructive actions require an authenticated session and its CSRF token.
+  Bearer API tokens are accepted only for metrics/export/events and skip CSRF
+  because browsers do not attach bearer tokens automatically.
 - The container runs as non-root, drops all capabilities, and Compose mounts a
   read-only root filesystem with a writable `/data` volume.
 
@@ -55,8 +56,12 @@ bug bounty or guaranteed response SLA. Reports will be reviewed as time allows.
   prevent it; hook logs cookies only from requests actually sent to it.
 - Denial of service against a deliberately open capture endpoint.
 - SAML/JWT signatures are not verified; decoded values are informational only.
-- TLS is terminated by the operator's reverse proxy. Running the admin listener
-  over plaintext HTTP exposes Basic-auth credentials to the local network.
+- TLS is terminated by the operator's reverse proxy. Running the admin login
+  over plaintext HTTP exposes passwords and session cookies to the local
+  network. Set `ADMIN_COOKIE_SECURE=auto` and `TRUST_PROXY=true` behind HTTPS.
+- Passkeys are bound to the configured RP ID/origin. A mismatch (for example an
+  SSH tunnel to `127.0.0.1`) simply disables passkey use; it does not weaken
+  password login. Account recovery is limited to the admin password.
 - No multi-tenant authorization: one admin credential set controls all data.
 - No at-rest encryption. Use encrypted disks/volumes if required.
 - GitHub Container Registry package visibility is controlled in GitHub
@@ -68,10 +73,14 @@ bug bounty or guaranteed response SLA. Reports will be reviewed as time allows.
       random `ADMIN_API_TOKEN` only if automation needs it.
 - [ ] Keep `ADMIN_ALLOWED_CIDRS` as narrow as possible; do not set it empty on a
       public host.
+- [ ] Add at least one passkey on the public HTTPS admin origin, test login and
+      removal, and keep the password fallback available.
 - [ ] Bind the admin port to loopback or a private interface. Use an SSH tunnel
       or VPN for access.
-- [ ] Terminate TLS at the reverse proxy and set `TRUST_PROXY=true` only when
-      the proxy is trusted.
+- [ ] Terminate TLS at the reverse proxy, set `TRUST_PROXY=true` only when the
+      proxy is trusted, and keep `ADMIN_COOKIE_SECURE=auto` (or `true`).
+- [ ] If enabling passkeys, set `WEBAUTHN_RPID` and `WEBAUTHN_ORIGINS` to the
+      exact public HTTPS admin origin; test registration and login on that origin.
 - [ ] Restrict the admin route at the proxy as well; the container's allowlist
       sees the proxy's private IP, not the original client.
 - [ ] Set a conservative `MAX_BODY_BYTES`, `MAX_DB_MB`, and `RETENTION_DAYS`.
@@ -91,9 +100,14 @@ bug bounty or guaranteed response SLA. Reports will be reviewed as time allows.
 | Control | Default | Notes |
 | --- | --- | --- |
 | `ADMIN_PASSWORD` | required | Min 12 chars; startup fails otherwise. |
+| `ADMIN_SESSION_TTL` | 12h | Server-side session lifetime. |
+| `ADMIN_COOKIE_SECURE` | auto | Secure cookie flag; auto uses TLS / trusted XFP. |
+| `ADMIN_LOGIN_MAX_FAILURES` | 10 | Failed attempts per socket peer. |
 | `ADMIN_ALLOWED_CIDRS` | loopback/private | Socket peer only. Empty = allow all. |
+| `WEBAUTHN_RPID` | empty | Bare hostname; empty disables passkeys. |
+| `WEBAUTHN_ORIGINS` | empty | Exact public HTTPS admin origins. |
 | `TRUST_PROXY` | false | Never trust XFF from arbitrary peers. |
-| `ADMIN_API_TOKEN` | empty | Min 24 chars; bearer bypasses CSRF. |
+| `ADMIN_API_TOKEN` | empty | Min 24 chars; metrics/export/events only; bypasses CSRF. |
 | `ALLOW_RESPONSE_OVERRIDES` | false | Enables open redirects when on. |
 | `MAX_BODY_BYTES` | 10 MiB | Truncation is flagged. |
 | `MAX_DB_MB` | 5120 | Oldest data is deleted over the cap. |
@@ -103,6 +117,8 @@ bug bounty or guaranteed response SLA. Reports will be reviewed as time allows.
 ## Data handling
 
 - The SQLite file is created with mode `0600` inside a `0700` directory.
+- Passkeys store the WebAuthn credential public key, transports, and signature
+  counter. Biometric data never leaves the authenticator.
 - Admin exports contain metadata, notes, tags, and session IDs. Per-request raw
   downloads contain the complete captured request, including secrets.
 - The public landing page never queries or displays captured data. It only

@@ -22,6 +22,7 @@
         <a href="/" class="{{if eq .Active "dashboard"}}active{{end}}"><span class="nav-icon">◫</span>Dashboard</a>
         <a href="/requests" class="{{if eq .Active "requests"}}active{{end}}"><span class="nav-icon">↯</span>Requests</a>
         <a href="/sessions" class="{{if eq .Active "sessions"}}active{{end}}"><span class="nav-icon">⌁</span>Sessions</a>
+        <a href="/security" class="{{if eq .Active "security"}}active{{end}}"><span class="nav-icon">◇</span>Security</a>
         <a href="/audit" class="{{if eq .Active "audit"}}active{{end}}"><span class="nav-icon">◷</span>Audit log</a>
         <a href="/purge" class="{{if eq .Active "purge"}}active{{end}}"><span class="nav-icon">⌫</span>Purge data</a>
         <a href="/help" class="{{if eq .Active "help"}}active{{end}}"><span class="nav-icon">?</span>Help</a>
@@ -37,7 +38,11 @@
         <div class="top-actions">
           <a class="quiet" href="/export?format=json">export JSON</a>
           <a class="quiet" href="/metrics">metrics</a>
-          <span class="user">admin</span>
+          <span class="user">{{.User}}</span>
+          <form class="logout" method="post" action="/logout">
+            <input type="hidden" name="csrf" value="{{.CSRF}}">
+            <button class="quiet logout-btn" type="submit">sign out</button>
+          </form>
         </div>
       </header>
       <main id="content" class="content">
@@ -57,5 +62,6 @@
     <a id="toast-link" href="/requests">view</a>
   </div>
   <script src="/static/admin.js" defer></script>
+  <script src="/static/passkeys.js" defer></script>
 </body>
 </html>{{end}}

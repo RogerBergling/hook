@@ -150,6 +150,30 @@ type FormFieldRow struct {
 	Value     string
 }
 
+// AdminSession is a server-side authenticated admin session. The raw cookie
+// token is never stored; TokenHash is its SHA-256 hex digest.
+type AdminSession struct {
+	TokenHash    string
+	CSRF         string
+	Username     string
+	CreatedUnix  int64
+	ExpiresUnix  int64
+	LastSeenUnix int64
+	IP           string
+	UserAgent    string
+}
+
+// Passkey is one stored WebAuthn credential.
+type Passkey struct {
+	ID             int64
+	CredentialID   []byte
+	Name           string
+	CredentialJSON string
+	CreatedUnix    int64
+	LastUsedUnix   int64
+	SignCount      int64
+}
+
 // AuditEntry records an administrative mutation.
 type AuditEntry struct {
 	ID      int64

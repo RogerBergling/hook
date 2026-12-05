@@ -17,12 +17,17 @@
       <div><dt>retention</dt><dd>{{if gt .RetentionDays 0}}{{.RetentionDays}} days{{else}}disabled{{end}}</dd></div>
       <div><dt>database cap</dt><dd>{{if gt .MaxDBBytes 0}}{{bytes .MaxDBBytes}}{{else}}disabled{{end}}</dd></div>
       <div><dt>trust proxy</dt><dd>{{yesno .TrustProxy}}</dd></div>
+      <div><dt>session TTL</dt><dd>{{.SessionTTL}}</dd></div>
+      <div><dt>passkeys</dt><dd>{{if .WebAuthnEnabled}}enabled · {{.WebAuthnRPID}}{{else}}disabled{{end}}</dd></div>
       <div class="wide"><dt>admin allowlist</dt><dd class="mono wrap">{{.AllowedCIDRs}}</dd></div>
       <div><dt>version</dt><dd class="mono">{{.Version}}</dd></div>
     </dl>
     <h3 class="minor-head">Endpoints</h3>
     <ul class="plain-list">
+      <li><code>/login</code> — web login (password + optional passkey)</li>
       <li><code>/</code> — this dashboard</li>
+      <li><code>/security</code> — sessions and passkey management</li>
+      <li><code>/logout</code> — sign out</li>
       <li><code>/requests</code> — searchable request list, sort by IP</li>
       <li><code>/sessions</code> — IP + user-agent flows</li>
       <li><code>/requests/&lt;id&gt;/raw</code> — reconstructed request download</li>
@@ -39,7 +44,7 @@
     <div class="panel-head"><div><h2>Security model</h2><p>What is and is not protected.</p></div></div>
     <ul class="plain-list">
       <li><strong>Public capture:</strong> every path and method is accepted and stored. A browser opening <code>GET /</code> with no query gets the landing page (and the visit is still captured); SSO callbacks, webhooks, and non-HTML clients use the normal configured response. There is no public data viewer.</li>
-      <li><strong>Admin:</strong> HTTP Basic authentication with a constant-time password check, plus a socket-peer CIDR allowlist. CSRF tokens protect mutations. Bearer <code>ADMIN_API_TOKEN</code>, when set, bypasses CSRF for API use.</li>
+      <li><strong>Admin:</strong> web login with a constant-time password check and optional WebAuthn passkeys. Sessions are server-side, cookies are <code>HttpOnly</code>/<code>SameSite=Lax</code>, and only token hashes are stored. A socket-peer CIDR allowlist still applies, and per-session CSRF tokens protect mutations. Bearer <code>ADMIN_API_TOKEN</code>, when set, is limited to metrics/export/events and bypasses CSRF.</li>
       <li><strong>Reverse proxy:</strong> TLS terminates in front of hook. Restrict the admin route at the proxy and keep port 9090 off the public interface. Put the admin listener behind a VPN or SSH tunnel.</li>
       <li><strong>Data at rest:</strong> the SQLite file is created <code>0600</code> inside a <code>0700</code> directory. Full-disk or volume encryption is your responsibility.</li>
       <li><strong>Headers:</strong> captured headers and bodies are never trusted. Admin templates escape all stored data; CSP blocks inline script and external resources.</li>

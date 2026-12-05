@@ -62,3 +62,33 @@ func TestLoadRedirectDefaultsTo302(t *testing.T) {
 		t.Fatalf("expected 302, got %d", cfg.CaptureStatus)
 	}
 }
+
+func TestLoadWebAuthn(t *testing.T) {
+	t.Setenv("ADMIN_PASSWORD", "a-long-test-password")
+	t.Setenv("ADMIN_PASSWORD_FILE", "")
+	t.Setenv("CAPTURE_ADDR", "127.0.0.1:18081")
+	t.Setenv("ADMIN_ADDR", "127.0.0.1:19091")
+	t.Setenv("DB_PATH", t.TempDir()+"/hook.db")
+	t.Setenv("WEBAUTHN_RPID", "admin.example.test")
+	t.Setenv("WEBAUTHN_ORIGINS", "https://admin.example.test")
+	cfg, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.WebAuthnRPID != "admin.example.test" || len(cfg.WebAuthnOrigins) != 1 {
+		t.Fatalf("unexpected WebAuthn config: %+v", cfg)
+	}
+}
+
+func TestLoadWebAuthnRejectsMismatchedOrigin(t *testing.T) {
+	t.Setenv("ADMIN_PASSWORD", "a-long-test-password")
+	t.Setenv("ADMIN_PASSWORD_FILE", "")
+	t.Setenv("CAPTURE_ADDR", "127.0.0.1:18081")
+	t.Setenv("ADMIN_ADDR", "127.0.0.1:19091")
+	t.Setenv("DB_PATH", t.TempDir()+"/hook.db")
+	t.Setenv("WEBAUTHN_RPID", "admin.example.test")
+	t.Setenv("WEBAUTHN_ORIGINS", "https://other.example.test")
+	if _, err := Load(); err == nil || !strings.Contains(err.Error(), "not within") {
+		t.Fatalf("expected origin mismatch error, got %v", err)
+	}
+}

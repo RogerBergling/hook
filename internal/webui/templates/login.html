@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Sign in · hook admin</title>
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/admin.css">
+</head>
+<body class="login-body">
+  <div class="login-aurora" aria-hidden="true"></div>
+  <main class="login-shell">
+    <section class="login-intro">
+      <a class="brand login-brand" href="/login">
+        <span class="brand-mark">h</span>
+        <span class="brand-text">hook<span class="dot">.</span><small>admin</small></span>
+      </a>
+      <p class="eyebrow">INTERNAL ADMINISTRATION</p>
+      <h1>Everything the hole swallowed.</h1>
+      <p class="login-lede">
+        Search captured SSO flows, inspect headers and bodies, decode tokens,
+        organize sessions, and purge test data. This listener is separate from the
+        public capture endpoint and should stay on a private network.
+      </p>
+      <div class="login-points">
+        <span><b>01</b> password + optional passkeys</span>
+        <span><b>02</b> session cookie, CSRF protected</span>
+        <span><b>03</b> CIDR allowlist still applies</span>
+      </div>
+      <p class="login-version">v{{.Version}} · {{.Year}}</p>
+    </section>
+
+    <section class="login-card" aria-labelledby="login-title">
+      <div class="login-card-head">
+        <p class="eyebrow">SIGN IN</p>
+        <h2 id="login-title">Welcome back.</h2>
+        <p>Use your admin password. Passkeys are optional and can be added after signing in.</p>
+      </div>
+      {{if .Error}}<div class="flash error" role="alert">{{.Error}}</div>{{end}}
+      <form class="stack login-form" method="post" action="/login">
+        <input type="hidden" name="csrf" value="{{.LoginCSRF}}">
+        <input type="hidden" name="next" value="{{.Next}}">
+        <label class="field">username
+          <input name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required autofocus>
+        </label>
+        <label class="field">password
+          <input name="password" type="password" autocomplete="current-password" required>
+        </label>
+        <button class="btn primary big" type="submit">sign in with password</button>
+      </form>
+
+      {{if .WebAuthnEnabled}}
+        <div class="login-divider"><span>or</span></div>
+        {{if .PasskeyOriginOK}}
+          {{if .HasPasskeys}}
+            <button class="btn passkey-btn big" id="passkey-login" type="button">sign in with a passkey</button>
+          {{else}}
+            <button class="btn passkey-btn big" id="passkey-login" type="button" disabled>no passkeys registered yet</button>
+          {{end}}
+          <p class="hint login-hint">Passkeys are bound to this origin. After password login, open <strong>Security</strong> to add one.</p>
+        {{else}}
+          <button class="btn passkey-btn big" type="button" disabled>passkeys unavailable on this origin</button>
+          <p class="hint login-hint">Passkeys are registered for <code>{{.WebAuthnOrigins}}</code>. This page is <code>{{.LoginOrigin}}</code>. Open the public HTTPS admin origin to use them.</p>
+        {{end}}
+      {{else}}
+        <div class="login-divider"><span>passkeys</span></div>
+        <p class="hint login-hint">Passkeys are not configured. Set <code>WEBAUTHN_RPID</code> and <code>WEBAUTHN_ORIGINS</code> to enable them.</p>
+      {{end}}
+      <div id="passkey-error" class="flash error" role="status" aria-live="polite" hidden></div>
+      <p class="login-foot">The session cookie is <code>HttpOnly</code>, <code>SameSite=Lax</code>, and marked <code>Secure</code> when served over HTTPS. Failed attempts are rate-limited.</p>
+    </section>
+  </main>
+  <script src="/static/passkeys.js" defer></script>
+</body>
+</html>
