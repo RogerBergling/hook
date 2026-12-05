@@ -101,6 +101,39 @@
       </article>
     </section>
 
+    <section class="admin-showcase" aria-labelledby="admin-showcase-title">
+      <div class="showcase-copy">
+        <p class="label">THE ADMIN SIDE</p>
+        <h2 id="admin-showcase-title">All the noise,<br><span>made searchable.</span></h2>
+        <p>
+          Captured requests land in a private admin listener on a separate port.
+          The dashboard shows activity, top clients, and the newest traffic — then
+          you can drill into headers, bodies, parsed fields, sessions, decoded
+          tokens, and raw downloads.
+        </p>
+        <ul class="showcase-list">
+          <li><span>01</span><div><strong>Find the flow</strong><p>Search every header and body, filter by client IP, method, status, tag, or time window.</p></div></li>
+          <li><span>02</span><div><strong>Mark the evidence</strong><p>Star requests and sessions, write notes, add tags, and keep the interesting parts of an SSO trace together.</p></div></li>
+          <li><span>03</span><div><strong>Clean up fast</strong><p>Bulk delete, purge by age or IP, export metadata, and enforce retention by size and time.</p></div></li>
+        </ul>
+        <p class="showcase-note"><span class="live-dot" aria-hidden="true"></span> Demo data · separate private listener · Basic auth + CIDR allowlist</p>
+      </div>
+      <figure class="screen-frame">
+        <div class="browser-chrome" aria-hidden="true">
+          <span class="browser-dots"><i></i><i></i><i></i></span>
+          <span class="browser-url">admin.internal/</span>
+          <span class="browser-lock">internal only</span>
+        </div>
+        <div class="browser-shell">
+          <a class="screen-link" href="/_hook/static/admin-dashboard.png" target="_blank" rel="noopener" title="Open the full-size dashboard screenshot">
+            <img src="/_hook/static/admin-dashboard.png" width="1600" height="1200"
+                 alt="hook admin dashboard with demo traffic: activity chart, top clients, top paths, and recent captured requests">
+          </a>
+        </div>
+        <figcaption>The real admin dashboard, using seeded demo requests. The admin listener is never part of the public page.</figcaption>
+      </figure>
+    </section>
+
     <section class="features">
       <h2>What the hole records</h2>
       <div class="feature-grid">

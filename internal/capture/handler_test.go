@@ -178,6 +178,17 @@ func TestPublicPageAndHealth(t *testing.T) {
 	if !strings.Contains(string(body), "include_visible_cookies") {
 		t.Fatalf("public page is missing the opt-in cookie control")
 	}
+	if !strings.Contains(string(body), "/_hook/static/admin-dashboard.png") {
+		t.Fatalf("public page is missing the admin dashboard screenshot")
+	}
+	shot, err := http.Get(ts.URL + "/_hook/static/admin-dashboard.png")
+	if err != nil {
+		t.Fatal(err)
+	}
+	shot.Body.Close()
+	if shot.StatusCode != 200 || shot.Header.Get("Content-Type") != "image/png" {
+		t.Fatalf("dashboard screenshot failed: status=%d type=%q", shot.StatusCode, shot.Header.Get("Content-Type"))
+	}
 	if strings.Contains(string(body), "admin") && strings.Contains(string(body), "captured requests are visible") {
 		// The page is allowed to explain privacy; just ensure it does not embed
 		// an admin link or request data.
