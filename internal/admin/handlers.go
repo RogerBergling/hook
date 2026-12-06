@@ -576,6 +576,7 @@ type helpData struct {
 	RetentionDays   int
 	MaxDBBytes      int64
 	AllowedCIDRs    string
+	ExcludeIPs      string
 	TrustProxy      bool
 	Version         string
 	SessionTTL      string
@@ -592,6 +593,7 @@ func (s *Server) helpPage(w http.ResponseWriter, r *http.Request) {
 		RetentionDays:   s.cfg.RetentionDays,
 		MaxDBBytes:      s.cfg.MaxDBBytes,
 		AllowedCIDRs:    prefixList(s.cfg.AdminAllowedCIDRs),
+		ExcludeIPs:      excludeList(s.cfg.ExcludeCIDRs),
 		TrustProxy:      s.cfg.TrustProxy,
 		Version:         s.version,
 		SessionTTL:      s.cfg.AdminSessionTTL.String(),
@@ -686,6 +688,17 @@ func csvSafe(s string) string {
 	default:
 		return s
 	}
+}
+
+func excludeList(prefixes []netip.Prefix) string {
+	if len(prefixes) == 0 {
+		return "(none)"
+	}
+	parts := make([]string, len(prefixes))
+	for i, p := range prefixes {
+		parts[i] = p.String()
+	}
+	return strings.Join(parts, ", ")
 }
 
 func prefixList(prefixes []netip.Prefix) string {

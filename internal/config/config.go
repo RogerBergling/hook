@@ -26,6 +26,7 @@ type Config struct {
 	AdminPassword       string
 	AdminAPIToken       string
 	AdminAllowedCIDRs   []netip.Prefix
+	ExcludeCIDRs        []netip.Prefix
 	AdminSessionTTL     time.Duration
 	AdminCookieSecure   string
 	LoginMaxFailures    int
@@ -77,6 +78,7 @@ func Load() (cfg Config, err error) {
 		DBPath:             env("DB_PATH", "./data/hook.db"),
 		AdminUser:          env("ADMIN_USER", "admin"),
 		AdminAPIToken:      env("ADMIN_API_TOKEN", ""),
+		ExcludeCIDRs:       mustCIDRs(env("EXCLUDE_IPS", "")),
 		AdminSessionTTL:    envDuration("ADMIN_SESSION_TTL", 12*time.Hour),
 		AdminCookieSecure:  strings.ToLower(env("ADMIN_COOKIE_SECURE", "auto")),
 		LoginMaxFailures:   envInt("ADMIN_LOGIN_MAX_FAILURES", 10),
@@ -280,6 +282,7 @@ func (c Config) LogSummary() []any {
 		"db_path", c.DBPath,
 		"admin_user", c.AdminUser,
 		"admin_cidrs", prefixStrings(c.AdminAllowedCIDRs),
+		"exclude_ips", prefixStrings(c.ExcludeCIDRs),
 		"admin_session_ttl", c.AdminSessionTTL.String(),
 		"admin_cookie_secure", c.AdminCookieSecure,
 		"webauthn_rpid", c.WebAuthnRPID,
@@ -404,6 +407,14 @@ func parseCIDRs(raw string) ([]netip.Prefix, error) {
 		out = append(out, netip.PrefixFrom(a, a.BitLen()))
 	}
 	return out, nil
+}
+
+func mustCIDRs(raw string) []netip.Prefix {
+	prefixes, err := parseCIDRs(raw)
+	if err != nil {
+		panic("invalid EXCLUDE_IPS: " + err.Error())
+	}
+	return prefixes
 }
 
 func splitCSV(raw string) []string {

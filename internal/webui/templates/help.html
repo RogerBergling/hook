@@ -20,6 +20,7 @@
       <div><dt>session TTL</dt><dd>{{.SessionTTL}}</dd></div>
       <div><dt>passkeys</dt><dd>{{if .WebAuthnEnabled}}enabled · {{.WebAuthnRPID}}{{else}}disabled{{end}}</dd></div>
       <div class="wide"><dt>admin allowlist</dt><dd class="mono wrap">{{.AllowedCIDRs}}</dd></div>
+      <div class="wide"><dt>capture excluded IPs</dt><dd class="mono wrap">{{.ExcludeIPs}}</dd></div>
       <div><dt>version</dt><dd class="mono">{{.Version}}</dd></div>
     </dl>
     <h3 class="minor-head">Endpoints</h3>

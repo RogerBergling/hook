@@ -281,6 +281,15 @@ func TestLoginPageAndSecurityPage(t *testing.T) {
 	if sec.StatusCode != 200 || !strings.Contains(string(secBody), "Passkeys") {
 		t.Fatalf("security page failed: status=%d", sec.StatusCode)
 	}
+	help, err := client.Get(ts.URL + "/help")
+	if err != nil {
+		t.Fatal(err)
+	}
+	helpBody, _ := io.ReadAll(help.Body)
+	help.Body.Close()
+	if help.StatusCode != 200 || !strings.Contains(string(helpBody), "capture excluded IPs") {
+		t.Fatalf("help page failed: status=%d", help.StatusCode)
+	}
 }
 
 func TestCookieSecurityAnalyzer(t *testing.T) {

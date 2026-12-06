@@ -106,6 +106,7 @@ bug bounty or guaranteed response SLA. Reports will be reviewed as time allows.
 | `ADMIN_ALLOWED_CIDRS` | loopback/private | Socket peer only. Empty = allow all. |
 | `WEBAUTHN_RPID` | empty | Bare hostname; empty disables passkeys. |
 | `WEBAUTHN_ORIGINS` | empty | Exact public HTTPS admin origins. |
+| `EXCLUDE_IPS` | empty | Noise filter only; excluded requests are not stored. |
 | `TRUST_PROXY` | false | Never trust XFF from arbitrary peers. |
 | `ADMIN_API_TOKEN` | empty | Min 24 chars; metrics/export/events only; bypasses CSRF. |
 | `ALLOW_RESPONSE_OVERRIDES` | false | Enables open redirects when on. |

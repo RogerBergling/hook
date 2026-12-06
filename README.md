@@ -286,6 +286,28 @@ https://hook.example.com/callback?__hook_status=302&__hook_location=https://app.
 
 Only `http`, `https`, and absolute local paths are accepted for redirects.
 
+## Excluding monitoring systems
+
+Set `EXCLUDE_IPS` to a comma-separated list of IPs or CIDRs whose requests
+should not fill the capture database:
+
+```dotenv
+EXCLUDE_IPS=192.0.2.10,10.0.0.0/8,2001:db8::/32
+```
+
+The match is against the **resolved client IP** — the same value shown in the
+admin. Excluded requests still receive the normal configured response, but they
+produce no database row, session, SSE event, or request ID. The response carries:
+
+```text
+X-Hook-Excluded: true
+X-Hook-Stored: false
+```
+
+Behind a trusted reverse proxy, set `TRUST_PROXY=true` and the appropriate
+`TRUSTED_PROXY_CIDRS` so the resolved client IP is correct. This is a noise
+filter, not an authentication or access-control mechanism.
+
 ## Burp Suite webhooks
 
 Configure the Burp extension/webhook URL to any path on the capture listener,
@@ -433,6 +455,7 @@ the complete annotated set. The most important:
 | `CAPTURE_OPTIONS_STATUS` | `204` | Response to `OPTIONS`. |
 | `ALLOW_RESPONSE_OVERRIDES` | `false` | Allow `__hook_*` query overrides. |
 | `CORS_ALLOW_ORIGIN` | `*` | CORS origin or comma-separated list; empty disables. |
+| `EXCLUDE_IPS` | empty | IPs/CIDRs whose resolved client requests are not stored. |
 | `TRUST_PROXY` | `false` | Honor forwarding headers from trusted peers. |
 | `TRUSTED_PROXY_CIDRS` | loopback + private | Peers allowed to supply forwarding headers. |
 | `RETENTION_DAYS` | `30` | Age retention; `0` disables. |

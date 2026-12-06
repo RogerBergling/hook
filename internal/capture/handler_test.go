@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -368,5 +369,53 @@ func TestRootLandingIsCaptured(t *testing.T) {
 	}
 	if total != 4 || len(rows) != 4 {
 		t.Fatalf("expected 4 stored root requests, got %d", total)
+	}
+}
+
+func TestExcludedIPNotStored(t *testing.T) {
+	cfg := testConfig(t)
+	cfg.ExcludeCIDRs = []netip.Prefix{netip.MustParsePrefix("127.0.0.0/8")}
+	ts, st := newTestServer(t, cfg)
+	res, err := http.Get(ts.URL + "/monitoring")
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if res.StatusCode != 200 || res.Header.Get("X-Hook-Excluded") != "true" || res.Header.Get("X-Hook-Stored") != "false" {
+		t.Fatalf("unexpected excluded response: status=%d headers=%v", res.StatusCode, res.Header)
+	}
+	if _, total, err := st.ListRequests(context.Background(), model.Filter{Limit: 10}); err != nil || total != 0 {
+		t.Fatalf("excluded request was stored: total=%d err=%v", total, err)
+	}
+}
+
+func TestExcludedResolvedProxyIP(t *testing.T) {
+	cfg := testConfig(t)
+	cfg.TrustProxy = true
+	cfg.TrustedProxyCIDRs = []netip.Prefix{netip.MustParsePrefix("127.0.0.0/8")}
+	cfg.ExcludeCIDRs = []netip.Prefix{netip.MustParsePrefix("203.0.113.9/32")}
+	ts, st := newTestServer(t, cfg)
+
+	req, _ := http.NewRequest("GET", ts.URL+"/monitor", nil)
+	req.Header.Set("X-Forwarded-For", "203.0.113.9, 127.0.0.1")
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if res.Header.Get("X-Hook-Excluded") != "true" {
+		t.Fatalf("resolved excluded IP not detected: %v", res.Header)
+	}
+
+	req, _ = http.NewRequest("GET", ts.URL+"/real", nil)
+	req.Header.Set("X-Forwarded-For", "198.51.100.20, 127.0.0.1")
+	res, err = http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	rows, total, err := st.ListRequests(context.Background(), model.Filter{Limit: 10})
+	if err != nil || total != 1 || len(rows) != 1 || rows[0].ClientIP != "198.51.100.20" {
+		t.Fatalf("non-excluded request missing: total=%d rows=%+v err=%v", total, rows, err)
 	}
 }

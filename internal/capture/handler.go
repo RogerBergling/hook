@@ -7,9 +7,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"html/template"
+	"io"
 	"io/fs"
 	"log/slog"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"strconv"
 	"strings"
@@ -112,9 +114,24 @@ func (s *Server) capture(w http.ResponseWriter, r *http.Request, landing bool) {
 		w.Header().Set("Access-Control-Allow-Headers", requested)
 	}
 	w.Header().Set("X-Hook-Request-Id", uid)
-	w.Header().Set("Access-Control-Expose-Headers", "X-Hook-Request-Id, X-Hook-Stored")
+	w.Header().Set("Access-Control-Expose-Headers", "X-Hook-Request-Id, X-Hook-Stored, X-Hook-Excluded")
 
 	clientIP, remoteIP, remotePort, scheme, host := ResolveClient(r, s.cfg.TrustProxy, s.cfg.TrustedProxyCIDRs)
+	if s.excludedClient(clientIP) {
+		// Drain only a bounded amount so a monitoring POST cannot hold the
+		// connection indefinitely; close it afterward if more remains.
+		_, _ = io.Copy(io.Discard, io.LimitReader(r.Body, 1<<20))
+		r.Close = true
+		w.Header().Set("X-Hook-Stored", "false")
+		w.Header().Set("X-Hook-Excluded", "true")
+		s.log.Debug("capture excluded by IP", "client_ip", clientIP, "method", r.Method, "path", r.URL.Path)
+		if landing {
+			s.servePage(w, r)
+			return
+		}
+		writeResponse(w, r, s.responseSpec(r))
+		return
+	}
 	raw, truncated, readErr := ReadBody(r, s.cfg.MaxBodyBytes)
 	if truncated {
 		r.Close = true
@@ -331,6 +348,17 @@ func setCaptureHeaders(w http.ResponseWriter) {
 	w.Header().Set("Access-Control-Allow-Methods", "GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS, TRACE, CONNECT")
 	w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Requested-With, *")
 	w.Header().Set("Access-Control-Max-Age", "600")
+}
+
+func (s *Server) excludedClient(ip string) bool {
+	if len(s.cfg.ExcludeCIDRs) == 0 {
+		return false
+	}
+	addr, err := netip.ParseAddr(ip)
+	if err != nil {
+		return false
+	}
+	return inPrefixes(addr, s.cfg.ExcludeCIDRs)
 }
 
 func (s *Server) applyCORS(w http.ResponseWriter, r *http.Request) {

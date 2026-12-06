@@ -63,6 +63,22 @@ func TestLoadRedirectDefaultsTo302(t *testing.T) {
 	}
 }
 
+func TestLoadExcludeIPs(t *testing.T) {
+	t.Setenv("ADMIN_PASSWORD", "a-long-test-password")
+	t.Setenv("ADMIN_PASSWORD_FILE", "")
+	t.Setenv("CAPTURE_ADDR", "127.0.0.1:18081")
+	t.Setenv("ADMIN_ADDR", "127.0.0.1:19091")
+	t.Setenv("DB_PATH", t.TempDir()+"/hook.db")
+	t.Setenv("EXCLUDE_IPS", "192.0.2.10,10.0.0.0/8")
+	cfg, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(cfg.ExcludeCIDRs) != 2 {
+		t.Fatalf("unexpected excluded CIDRs: %+v", cfg.ExcludeCIDRs)
+	}
+}
+
 func TestLoadWebAuthn(t *testing.T) {
 	t.Setenv("ADMIN_PASSWORD", "a-long-test-password")
 	t.Setenv("ADMIN_PASSWORD_FILE", "")
