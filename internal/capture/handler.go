@@ -188,6 +188,8 @@ func (s *Server) capture(w http.ResponseWriter, r *http.Request, landing bool) {
 			req.Tags = "cookie-audit"
 		case "/browser-context":
 			req.Tags = "browser-context"
+		case "/login":
+			req.Tags = "login"
 		}
 	}
 	req.DurationMS = time.Since(start).Milliseconds()

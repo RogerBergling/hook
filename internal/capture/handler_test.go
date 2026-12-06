@@ -182,6 +182,9 @@ func TestPublicPageAndHealth(t *testing.T) {
 	if !strings.Contains(string(body), "include_visible_cookies") || !strings.Contains(string(body), "browser-context-send") {
 		t.Fatalf("public page is missing the browser context controls")
 	}
+	if !strings.Contains(string(body), "login-trigger") || !strings.Contains(string(body), "login-form") {
+		t.Fatalf("public page is missing the login form")
+	}
 	if !strings.Contains(string(body), "/_hook/static/admin-dashboard.png") {
 		t.Fatalf("public page is missing the admin dashboard screenshot")
 	}
@@ -242,6 +245,43 @@ func TestCookieAuditPageAndReport(t *testing.T) {
 	}
 	if total != 1 || len(rows) != 1 {
 		t.Fatalf("cookie report was not tagged: total=%d", total)
+	}
+}
+
+func TestLoginTagged(t *testing.T) {
+	cfg := testConfig(t)
+	ts, st := newTestServer(t, cfg)
+	res, err := http.PostForm(ts.URL+"/login", map[string][]string{
+		"username": {"demo-user"},
+		"password": {"demo-password"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if res.StatusCode != 200 {
+		t.Fatalf("login status=%d", res.StatusCode)
+	}
+	rows, total, err := st.ListRequests(context.Background(), model.Filter{Tag: "login", Limit: 10})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if total != 1 || len(rows) != 1 {
+		t.Fatalf("login was not tagged: total=%d", total)
+	}
+	got, fields, err := st.GetRequest(context.Background(), rows[0].ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Method != "POST" || got.Path != "/login" {
+		t.Fatalf("unexpected login request: %+v", got)
+	}
+	found := map[string]bool{}
+	for _, f := range fields {
+		found[f.Name] = true
+	}
+	if !found["username"] || !found["password"] {
+		t.Fatalf("login fields not parsed: %+v", fields)
 	}
 }
 

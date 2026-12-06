@@ -16,10 +16,28 @@
       <span class="brand-mark">h</span>
       <span class="brand-name">hook<span class="brand-dot">.</span></span>
     </a>
-    <div class="topbar-meta">
-      <span class="live-dot" aria-hidden="true"></span>
-      <span>capture online</span>
-      <span class="version">v{{.Version}}</span>
+    <div class="topbar-right">
+      <div class="topbar-meta">
+        <span class="live-dot" aria-hidden="true"></span>
+        <span>capture online</span>
+        <span class="version">v{{.Version}}</span>
+      </div>
+      <div class="page-login">
+        <button class="login-trigger" id="login-trigger" type="button" aria-expanded="false" aria-controls="login-popover">login</button>
+        <div class="login-popover" id="login-popover" hidden>
+          <p class="login-kicker">LOGIN</p>
+          <form id="login-form" action="/login" method="post" autocomplete="off">
+            <label>Username <input name="username" placeholder="demo-user" autocomplete="off" spellcheck="false"></label>
+            <label>Password <input name="password" type="password" placeholder="demo-password" autocomplete="off"></label>
+            <button class="send" type="submit">log in</button>
+          </form>
+          <p class="micro">Test login. This form captures the credentials for the administrator; it does not create an account or authenticate anyone.</p>
+          <div id="login-result" class="result" role="status" aria-live="polite" hidden>
+            <span class="result-icon">✓</span>
+            <div><strong>Captured.</strong><span id="login-message"></span><code id="login-id"></code></div>
+          </div>
+        </div>
+      </div>
     </div>
   </header>
 
@@ -186,5 +204,6 @@
 
   <script src="/_hook/static/public.js" defer></script>
   <script src="/_hook/static/browser-context.js" defer></script>
+  <script src="/_hook/static/login.js" defer></script>
 </body>
 </html>

@@ -181,6 +181,21 @@ The admin request detail always shows the incoming `Cookie` header or states
 that no cookie header was sent to that origin. That is the reliable source for
 cookies; there is no hidden cookie store.
 
+### Public login form
+
+The upper-right **login** button on the public start page opens a login form that
+posts to the public capture endpoint at `/login`. The username, password,
+headers, cookies, and client details are captured and tagged `login`:
+
+```text
+/requests?tag=login
+```
+
+This is a capture test, not admin authentication and not an account system. It
+does not create a user or grant access. The popover says so explicitly. Do not
+use real credentials here unless you are authorized to capture them; the admin
+login is on the separate private listener.
+
 ### Browser context reports
 
 The public start page has a **collect & send browser context** button. It is
