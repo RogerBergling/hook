@@ -85,7 +85,7 @@ func (s *Server) Handler() http.Handler {
 }
 
 func (s *Server) parseTemplates() error {
-	pages := []string{"dashboard", "requests", "request_detail", "sessions", "session_detail", "purge", "audit", "help", "security", "error"}
+	pages := []string{"dashboard", "requests", "request_detail", "sessions", "session_detail", "purge", "audit", "help", "security", "cookie-security", "error"}
 	s.pages = make(map[string]*template.Template, len(pages))
 	for _, page := range pages {
 		t, err := template.New("layout").Funcs(templateFuncs()).ParseFS(webui.Templates,
@@ -119,6 +119,8 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /help", s.helpPage)
 	s.mux.HandleFunc("GET /security", s.securityPage)
 	s.mux.HandleFunc("POST /security/passkeys/{id}/delete", s.deletePasskey)
+	s.mux.HandleFunc("GET /cookie-security", s.cookieSecurityPage)
+	s.mux.HandleFunc("POST /cookie-security", s.cookieSecurityPage)
 	s.mux.HandleFunc("GET /login", s.serveLogin)
 	s.mux.HandleFunc("POST /login", s.login)
 	s.mux.HandleFunc("GET /login/passkey/begin", s.beginPasskeyLogin)

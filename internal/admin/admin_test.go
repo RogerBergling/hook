@@ -282,3 +282,43 @@ func TestLoginPageAndSecurityPage(t *testing.T) {
 		t.Fatalf("security page failed: status=%d", sec.StatusCode)
 	}
 }
+
+func TestCookieSecurityAnalyzer(t *testing.T) {
+	findings, errs := analyzeSetCookieHeaders("Set-Cookie: JSESSIONID=abc; Path=/; SameSite=None\nSet-Cookie: theme=dark; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=31536000")
+	if len(errs) != 0 || len(findings) != 2 {
+		t.Fatalf("findings=%d errs=%v", len(findings), errs)
+	}
+	if findings[0].Severity != "high" || findings[0].HTTPOnly || findings[0].Secure {
+		t.Fatalf("unexpected first finding: %+v", findings[0])
+	}
+	if findings[1].Severity == "ok" {
+		t.Fatalf("long-lived cookie should have a warning: %+v", findings[1])
+	}
+	bad, _ := analyzeSetCookieHeaders("not a cookie")
+	if len(bad) != 0 {
+		t.Fatalf("invalid header parsed unexpectedly: %+v", bad)
+	}
+}
+
+func TestCookieSecurityPage(t *testing.T) {
+	cfg := adminTestConfig(t)
+	ts, _ := newAdminTestServer(t, cfg)
+	client := newClient()
+	login(t, client, ts.URL)
+	csrf := csrfFromDashboard(t, client, ts.URL)
+	res, err := client.PostForm(ts.URL+"/cookie-security", url.Values{
+		"csrf":      {csrf},
+		"setcookie": {"Set-Cookie: sessionid=abc; Path=/; SameSite=None"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := io.ReadAll(res.Body)
+	res.Body.Close()
+	if res.StatusCode != 200 {
+		t.Fatalf("cookie security status=%d", res.StatusCode)
+	}
+	if !strings.Contains(string(body), "Missing HttpOnly") || !strings.Contains(string(body), "Missing Secure") {
+		t.Fatalf("analyzer did not report insecure flags")
+	}
+}

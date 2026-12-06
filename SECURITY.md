@@ -134,6 +134,9 @@ bug bounty or guaranteed response SLA. Reports will be reviewed as time allows.
   hook page cannot reach it directly.
 - The admin UI displays a warning that captured values are sensitive and
   decoded tokens are unverified.
+- The cookie security analyzer is admin-only, CSRF-protected, and processes
+  pasted `Set-Cookie` headers in memory. It does not persist the raw header
+  values; only the findings are rendered in the response.
 
 ## Dependency and supply-chain notes
 

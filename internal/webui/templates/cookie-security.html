@@ -1,0 +1,82 @@
+{{define "content"}}
+<section class="page-head">
+  <div>
+    <p class="eyebrow">response header analysis</p>
+    <h1>Cookie security audit</h1>
+    <p class="sub">Paste <code>Set-Cookie</code> response headers from Burp, DevTools, or your proxy. This checks the flags that JavaScript and request logs cannot see: <code>HttpOnly</code>, <code>Secure</code>, <code>SameSite</code>, <code>Domain</code>, <code>Path</code>, lifetime, and cookie prefixes.</p>
+  </div>
+  <div class="head-actions"><a class="btn" href="/security">back to security</a></div>
+</section>
+
+<div class="two-col">
+  <section class="panel">
+    <div class="panel-head"><div><h2>Paste headers</h2><p>One <code>Set-Cookie</code> header per line. Raw values are not stored by hook.</p></div></div>
+    <form method="post" action="/cookie-security" class="stack">
+      <input type="hidden" name="csrf" value="{{.CSRF}}">
+      <label class="field">Set-Cookie headers
+        <textarea name="setcookie" rows="12" spellcheck="false" placeholder="Set-Cookie: JSESSIONID=...; Path=/; Secure; HttpOnly; SameSite=Lax&#10;Set-Cookie: theme=dark; Path=/; Max-Age=31536000"></textarea>
+      </label>
+      <button class="btn primary" type="submit">analyze cookies</button>
+    </form>
+    <p class="hint">Use the response from the application that sets the cookie. A request's <code>Cookie</code> header contains values but not the attributes, so it cannot prove whether <code>HttpOnly</code>, <code>Secure</code>, or <code>SameSite</code> are configured.</p>
+  </section>
+
+  <aside class="panel">
+    <div class="panel-head"><div><h2>What gets checked</h2><p>Practical session-cookie baseline.</p></div></div>
+    <ul class="plain-list">
+      <li><strong>HttpOnly:</strong> missing means JavaScript on the origin can read the value.</li>
+      <li><strong>Secure:</strong> missing means the browser may send it over HTTP.</li>
+      <li><strong>SameSite:</strong> prefer <code>Lax</code> or <code>Strict</code>; <code>None</code> needs <code>Secure</code> and a real cross-site use case.</li>
+      <li><strong>Domain / Path:</strong> broader scope means more pages and subdomains can receive it.</li>
+      <li><strong>Lifetime:</strong> long-lived session cookies increase the value of a stolen token.</li>
+      <li><strong>Prefixes:</strong> <code>__Host-</code> requires <code>Secure; Path=/</code> and no <code>Domain</code>; <code>__Secure-</code> requires <code>Secure</code>.</li>
+    </ul>
+    <p class="hint">A passing report is not a full application assessment. Also check token entropy, rotation after login, session invalidation, and XSS controls.</p>
+  </aside>
+</div>
+
+{{if .Errors}}
+<section class="panel">
+  <div class="panel-head"><div><h2>Input errors</h2><p>Fix these lines and analyze again.</p></div></div>
+  {{range .Errors}}<div class="flash error">{{.}}</div>{{end}}
+</section>
+{{end}}
+
+{{if .Findings}}
+<section class="panel">
+  <div class="panel-head"><div><h2>Findings</h2><p>{{len .Findings}} cookie{{if ne (len .Findings) 1}}s{{end}} analyzed.</p></div></div>
+  <div class="cookie-findings">
+    {{range .Findings}}
+    <article class="cookie-finding severity-{{.Severity}}">
+      <header class="cookie-finding-head">
+        <div>
+          <span class="cookie-name mono">{{.Name}}</span>
+          <span class="chip severity {{.Severity}}">{{.Severity}}</span>
+          {{if .SessionLike}}<span class="chip warn">session-like</span>{{end}}
+        </div>
+        <span class="muted">{{.ValueLength}} char value</span>
+      </header>
+      <dl class="cookie-flags">
+        <div><dt>Secure</dt><dd>{{yesno .Secure}}</dd></div>
+        <div><dt>HttpOnly</dt><dd>{{yesno .HTTPOnly}}</dd></div>
+        <div><dt>SameSite</dt><dd>{{.SameSite}}</dd></div>
+        <div><dt>Domain</dt><dd class="mono">{{default .Domain "(host-only)"}}</dd></div>
+        <div><dt>Path</dt><dd class="mono">{{default .Path "(browser default)"}}</dd></div>
+        <div><dt>Lifetime</dt><dd>{{.Lifetime}}</dd></div>
+        <div><dt>Partitioned</dt><dd>{{yesno .Partitioned}}</dd></div>
+      </dl>
+      <ul class="cookie-issues">
+        {{range .Issues}}
+        <li class="issue severity-{{.Severity}}">
+          <div><span class="chip severity {{.Severity}}">{{.Severity}}</span> <strong>{{.Title}}</strong></div>
+          <p>{{.Detail}}</p>
+          <p class="fix"><span>fix</span> {{.Fix}}</p>
+        </li>
+        {{end}}
+      </ul>
+    </article>
+    {{end}}
+  </div>
+</section>
+{{end}}
+{{end}}

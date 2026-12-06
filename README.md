@@ -200,6 +200,31 @@ The report is stored as a normal request with the `browser-context` tag:
 default. The server already records the incoming `Cookie` header on every
 request. Cross-origin and `HttpOnly` cookies remain inaccessible to the page.
 
+### Cookie security analyzer
+
+Open **Cookie audit** in the admin navigation. Paste `Set-Cookie` response
+headers from Burp, DevTools, or your proxy — one header per line. The analyzer
+grades the cookie flags that neither a request log nor JavaScript can show:
+
+- missing `HttpOnly`
+- missing `Secure`
+- missing or weak `SameSite` (including `None` without `Secure`)
+- broad `Domain` / narrow `Path`
+- long expiry
+- `__Host-` / `__Secure-` prefix violations
+- session-like cookie names
+
+Each finding includes a severity and a concrete fix. Raw pasted values are used
+only for analysis and are not stored in SQLite. This is the correct way to
+prove that a customer application is issuing insecure session cookies.
+
+Use this together with the browser context/cookie audit: the browser report
+shows which cookies JavaScript can read, while the header analyzer proves the
+flags on the `Set-Cookie` response. A request `Cookie` header alone only proves
+which cookie values were sent; it does not reveal the attributes.
+
+![Cookie security analyzer](docs/screenshots/cookie-security.png)
+
 ### Cookie exposure audit
 
 Open `https://hook.example.com/_hook/cookie-audit`. The page lists every cookie
