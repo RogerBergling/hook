@@ -1,0 +1,68 @@
+{{define "content"}}
+<section class="page-head">
+  <div>
+    <p class="eyebrow">capture noise control</p>
+    <h1>Exclusions</h1>
+    <p class="sub">Requests from these resolved client IPs are not stored. They still receive the configured capture response, but create no row, session, SSE event, or request ID.</p>
+  </div>
+  <div class="head-actions"><a class="btn" href="/help">help</a></div>
+</section>
+
+<div class="two-col">
+  <section class="panel">
+    <div class="panel-head"><div><h2>Add exclusion</h2><p>One IP or CIDR at a time. Applied immediately.</p></div></div>
+    <form class="stack" method="post" action="/exclusions">
+      <input type="hidden" name="csrf" value="{{.CSRF}}">
+      <label class="field">IP or CIDR
+        <input name="cidr" placeholder="192.0.2.10 or 10.0.0.0/8" autocomplete="off" spellcheck="false" required>
+      </label>
+      <label class="field">note <span class="hint">optional</span>
+        <input name="note" maxlength="200" placeholder="monitoring collector">
+      </label>
+      <button class="btn primary" type="submit">add exclusion</button>
+    </form>
+    <p class="hint">Matches the resolved client IP — the same value shown in the request list. Behind a trusted proxy, set <code>TRUST_PROXY=true</code> and the correct <code>TRUSTED_PROXY_CIDRS</code>.</p>
+  </section>
+
+  <section class="panel">
+    <div class="panel-head"><div><h2>Environment baseline</h2><p>Read-only entries from <code>EXCLUDE_IPS</code>.</p></div></div>
+    <p class="mono wrap">{{.Env}}</p>
+    <p class="hint">The environment list is combined with the admin-managed list. To remove an environment entry, change <code>EXCLUDE_IPS</code> and restart the container.</p>
+  </section>
+</div>
+
+<section class="panel">
+  <div class="panel-head"><div><h2>Admin-managed exclusions</h2><p>Stored in SQLite; changes take effect immediately.</p></div><span class="panel-tag">{{len .Entries}}</span></div>
+  {{if .Entries}}
+  <div class="table-wrap">
+    <table class="data">
+      <thead><tr><th>CIDR</th><th>note</th><th>added by</th><th>added</th><th></th></tr></thead>
+      <tbody>
+      {{range .Entries}}
+        <tr>
+          <td class="mono">{{.CIDR}}</td>
+          <td>{{default .Note "(none)"}}</td>
+          <td class="mono">{{default .CreatedBy "(unknown)"}}</td>
+          <td class="nowrap">{{template "time" (unixms .CreatedUnix)}}</td>
+          <td>
+            <form method="post" action="/exclusions/{{.ID}}/delete" data-confirm="Remove exclusion {{.CIDR}}? Requests from this IP will be captured again.">
+              <input type="hidden" name="csrf" value="{{$.CSRF}}">
+              <input type="hidden" name="return_to" value="/exclusions">
+              <button class="btn tiny danger" type="submit">remove</button>
+            </form>
+          </td>
+        </tr>
+      {{end}}
+      </tbody>
+    </table>
+  </div>
+  {{else}}
+  <p class="empty">No admin-managed exclusions yet.</p>
+  {{end}}
+</section>
+
+<section class="panel">
+  <div class="panel-head"><div><h2>What this is not</h2><p>Noise filter, not security.</p></div></div>
+  <p class="sub">This does not authenticate clients or block access. It only prevents matching requests from being written to the capture database. A request that is excluded still reaches the capture handler and receives the configured response.</p>
+</section>
+{{end}}

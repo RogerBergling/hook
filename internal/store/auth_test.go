@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -79,7 +80,7 @@ func TestPasskeys(t *testing.T) {
 	}
 }
 
-func TestMigrateV1ToV2(t *testing.T) {
+func TestMigrateV1ToV3(t *testing.T) {
 	path := t.TempDir() + "/hook.db"
 	st, err := Open(path, time.Minute)
 	if err != nil {
@@ -89,6 +90,9 @@ func TestMigrateV1ToV2(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := st.db.Exec(`DROP TABLE passkeys`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.db.Exec(`DROP TABLE excluded_ips`); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := st.db.Exec(`PRAGMA user_version = 1`); err != nil {
@@ -106,13 +110,37 @@ func TestMigrateV1ToV2(t *testing.T) {
 	if err := st2.db.QueryRow(`PRAGMA user_version`).Scan(&version); err != nil {
 		t.Fatal(err)
 	}
-	if version != 2 {
-		t.Fatalf("expected schema version 2, got %d", version)
+	if version != 3 {
+		t.Fatalf("expected schema version 3, got %d", version)
 	}
 	if err := st2.CreateAdminSession(context.Background(), model.AdminSession{
 		TokenHash: "h", CSRF: "c", Username: "admin",
 		CreatedUnix: time.Now().UnixMilli(), ExpiresUnix: time.Now().Add(time.Hour).UnixMilli(),
 	}); err != nil {
 		t.Fatalf("admin_sessions not migrated: %v", err)
+	}
+}
+
+func TestExcludedIPs(t *testing.T) {
+	st := testStore(t)
+	ctx := context.Background()
+	if err := st.AddExcludedIP(ctx, "192.0.2.10/32", "monitoring", "admin"); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.AddExcludedIP(ctx, "192.0.2.10/32", "", "admin"); !errors.Is(err, ErrExclusionExists) {
+		t.Fatalf("expected duplicate error, got %v", err)
+	}
+	entries, err := st.ListExcludedIPs(ctx)
+	if err != nil || len(entries) != 1 || entries[0].Note != "monitoring" {
+		t.Fatalf("list exclusions: %+v err=%v", entries, err)
+	}
+	if err := st.DeleteExcludedIP(ctx, entries[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	if n, _ := st.CountExcludedIPs(ctx); n != 0 {
+		t.Fatalf("exclusion not deleted: %d", n)
+	}
+	if err := st.DeleteExcludedIP(ctx, 9999); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("expected not found, got %v", err)
 	}
 }

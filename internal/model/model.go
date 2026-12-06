@@ -163,6 +163,15 @@ type AdminSession struct {
 	UserAgent    string
 }
 
+// ExcludedIP is an admin-managed capture exclusion.
+type ExcludedIP struct {
+	ID          int64
+	CIDR        string
+	Note        string
+	CreatedUnix int64
+	CreatedBy   string
+}
+
 // Passkey is one stored WebAuthn credential.
 type Passkey struct {
 	ID             int64

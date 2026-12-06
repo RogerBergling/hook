@@ -28,6 +28,9 @@ bug bounty or guaranteed response SLA. Reports will be reviewed as time allows.
   database up to the retention cap, and cause old data to be deleted. This is
   an accepted design trade-off; use network controls or a WAF in front if the
   endpoint is exposed to the internet.
+- `EXCLUDE_IPS` and the admin **Exclusions** page are monitoring-noise filters,
+  not access control. They do not authenticate clients and must not be used to
+  protect the admin listener.
 - The admin listener is the sensitive boundary. It must not be reachable from
   untrusted networks. It uses a web login with server-side sessions, optional
   passkeys, a socket-peer CIDR allowlist, per-session CSRF tokens, security
@@ -106,7 +109,7 @@ bug bounty or guaranteed response SLA. Reports will be reviewed as time allows.
 | `ADMIN_ALLOWED_CIDRS` | loopback/private | Socket peer only. Empty = allow all. |
 | `WEBAUTHN_RPID` | empty | Bare hostname; empty disables passkeys. |
 | `WEBAUTHN_ORIGINS` | empty | Exact public HTTPS admin origins. |
-| `EXCLUDE_IPS` | empty | Noise filter only; excluded requests are not stored. |
+| `EXCLUDE_IPS` | empty | Env baseline; admin Exclusions adds more. Noise filter only. |
 | `TRUST_PROXY` | false | Never trust XFF from arbitrary peers. |
 | `ADMIN_API_TOKEN` | empty | Min 24 chars; metrics/export/events only; bypasses CSRF. |
 | `ALLOW_RESPONSE_OVERRIDES` | false | Enables open redirects when on. |

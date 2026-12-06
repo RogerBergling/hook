@@ -288,8 +288,13 @@ Only `http`, `https`, and absolute local paths are accepted for redirects.
 
 ## Excluding monitoring systems
 
-Set `EXCLUDE_IPS` to a comma-separated list of IPs or CIDRs whose requests
-should not fill the capture database:
+Manage exclusions in the admin UI under **Exclusions**: add an IP or CIDR, add a
+note, and remove entries later. Changes take effect immediately and are stored
+in SQLite. This is the primary way to keep monitoring/probe traffic out of the
+capture database.
+
+`EXCLUDE_IPS` remains available as an optional environment baseline. It is
+combined with the admin-managed list and is read-only in the GUI:
 
 ```dotenv
 EXCLUDE_IPS=192.0.2.10,10.0.0.0/8,2001:db8::/32
@@ -307,6 +312,8 @@ X-Hook-Stored: false
 Behind a trusted reverse proxy, set `TRUST_PROXY=true` and the appropriate
 `TRUSTED_PROXY_CIDRS` so the resolved client IP is correct. This is a noise
 filter, not an authentication or access-control mechanism.
+
+![Admin exclusions page](docs/screenshots/admin-exclusions.png)
 
 ## Burp Suite webhooks
 
@@ -405,7 +412,8 @@ local WebAuthn RP ID for local development.
   notes/tags, replay curl, downloads.
 - **Sessions**: IP + user-agent flows, labels, notes, stars, session delete.
 - **Security**: current login session, password fallback, add/remove passkeys.
-- **Audit log**: admin mutations (star, note, delete, purge, passkey changes).
+- **Exclusions**: admin-managed IP/CIDR noise filter, applied immediately.
+- **Audit log**: admin mutations (star, note, delete, purge, passkey and exclusion changes).
 - **Purge**: all data, older than N days, or one client IP, with optional audit
   wipe and typed confirmation.
 - **Metrics**: Prometheus text at `/metrics` (authenticated).
@@ -455,7 +463,7 @@ the complete annotated set. The most important:
 | `CAPTURE_OPTIONS_STATUS` | `204` | Response to `OPTIONS`. |
 | `ALLOW_RESPONSE_OVERRIDES` | `false` | Allow `__hook_*` query overrides. |
 | `CORS_ALLOW_ORIGIN` | `*` | CORS origin or comma-separated list; empty disables. |
-| `EXCLUDE_IPS` | empty | IPs/CIDRs whose resolved client requests are not stored. |
+| `EXCLUDE_IPS` | empty | Optional read-only baseline; admin Exclusions adds more. |
 | `TRUST_PROXY` | `false` | Honor forwarding headers from trusted peers. |
 | `TRUSTED_PROXY_CIDRS` | loopback + private | Peers allowed to supply forwarding headers. |
 | `RETENTION_DAYS` | `30` | Age retention; `0` disables. |

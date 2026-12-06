@@ -22,6 +22,7 @@ import (
 
 	"github.com/RogerBergling/hook/internal/config"
 	"github.com/RogerBergling/hook/internal/events"
+	"github.com/RogerBergling/hook/internal/exclusions"
 	"github.com/RogerBergling/hook/internal/store"
 	"github.com/RogerBergling/hook/internal/webui"
 	"github.com/go-webauthn/webauthn/webauthn"
@@ -33,6 +34,7 @@ type Server struct {
 	store        *store.Store
 	log          *slog.Logger
 	hub          *events.Hub
+	exclusions   *exclusions.Manager
 	version      string
 	pages        map[string]*template.Template
 	loginPage    *template.Template
@@ -46,7 +48,7 @@ type Server struct {
 }
 
 // New constructs the admin server and parses its embedded templates.
-func New(cfg config.Config, st *store.Store, log *slog.Logger, hub *events.Hub, version string) (*Server, error) {
+func New(cfg config.Config, st *store.Store, log *slog.Logger, hub *events.Hub, exclusionsManager *exclusions.Manager, version string) (*Server, error) {
 	staticFS, err := fs.Sub(webui.Static, "static")
 	if err != nil {
 		return nil, fmt.Errorf("admin assets: %w", err)
@@ -56,6 +58,7 @@ func New(cfg config.Config, st *store.Store, log *slog.Logger, hub *events.Hub, 
 		store:        st,
 		log:          log,
 		hub:          hub,
+		exclusions:   exclusionsManager,
 		version:      version,
 		static:       http.StripPrefix("/static/", http.FileServer(http.FS(staticFS))),
 		mux:          http.NewServeMux(),
@@ -85,7 +88,7 @@ func (s *Server) Handler() http.Handler {
 }
 
 func (s *Server) parseTemplates() error {
-	pages := []string{"dashboard", "requests", "request_detail", "sessions", "session_detail", "purge", "audit", "help", "security", "cookie-security", "error"}
+	pages := []string{"dashboard", "requests", "request_detail", "sessions", "session_detail", "purge", "audit", "help", "security", "cookie-security", "exclusions", "error"}
 	s.pages = make(map[string]*template.Template, len(pages))
 	for _, page := range pages {
 		t, err := template.New("layout").Funcs(templateFuncs()).ParseFS(webui.Templates,
@@ -121,6 +124,9 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("POST /security/passkeys/{id}/delete", s.deletePasskey)
 	s.mux.HandleFunc("GET /cookie-security", s.cookieSecurityPage)
 	s.mux.HandleFunc("POST /cookie-security", s.cookieSecurityPage)
+	s.mux.HandleFunc("GET /exclusions", s.exclusionsPage)
+	s.mux.HandleFunc("POST /exclusions", s.addExclusion)
+	s.mux.HandleFunc("POST /exclusions/{id}/delete", s.deleteExclusion)
 	s.mux.HandleFunc("GET /login", s.serveLogin)
 	s.mux.HandleFunc("POST /login", s.login)
 	s.mux.HandleFunc("GET /login/passkey/begin", s.beginPasskeyLogin)

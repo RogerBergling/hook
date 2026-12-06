@@ -14,6 +14,7 @@ import (
 
 	"github.com/RogerBergling/hook/internal/config"
 	"github.com/RogerBergling/hook/internal/events"
+	"github.com/RogerBergling/hook/internal/exclusions"
 	"github.com/RogerBergling/hook/internal/model"
 	"github.com/RogerBergling/hook/internal/store"
 )
@@ -49,7 +50,11 @@ func newTestServer(t *testing.T, cfg config.Config) (*httptest.Server, *store.St
 	}
 	t.Cleanup(func() { _ = st.Close() })
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	srv, err := New(cfg, st, logger, events.NewHub(), "test")
+	exclude, err := exclusions.New(context.Background(), st, cfg.ExcludeCIDRs, logger)
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv, err := New(cfg, st, logger, events.NewHub(), exclude, "test")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -383,6 +388,9 @@ func TestExcludedIPNotStored(t *testing.T) {
 	res.Body.Close()
 	if res.StatusCode != 200 || res.Header.Get("X-Hook-Excluded") != "true" || res.Header.Get("X-Hook-Stored") != "false" {
 		t.Fatalf("unexpected excluded response: status=%d headers=%v", res.StatusCode, res.Header)
+	}
+	if res.Header.Get("X-Hook-Request-Id") != "" {
+		t.Fatalf("excluded response should not expose a request ID")
 	}
 	if _, total, err := st.ListRequests(context.Background(), model.Filter{Limit: 10}); err != nil || total != 0 {
 		t.Fatalf("excluded request was stored: total=%d err=%v", total, err)

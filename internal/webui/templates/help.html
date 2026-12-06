@@ -20,7 +20,7 @@
       <div><dt>session TTL</dt><dd>{{.SessionTTL}}</dd></div>
       <div><dt>passkeys</dt><dd>{{if .WebAuthnEnabled}}enabled · {{.WebAuthnRPID}}{{else}}disabled{{end}}</dd></div>
       <div class="wide"><dt>admin allowlist</dt><dd class="mono wrap">{{.AllowedCIDRs}}</dd></div>
-      <div class="wide"><dt>capture excluded IPs</dt><dd class="mono wrap">{{.ExcludeIPs}}</dd></div>
+      <div class="wide"><dt>excluded IPs (env)</dt><dd class="mono wrap">{{.ExcludeIPs}}</dd></div>
       <div><dt>version</dt><dd class="mono">{{.Version}}</dd></div>
     </dl>
     <h3 class="minor-head">Endpoints</h3>
@@ -28,6 +28,7 @@
       <li><code>/login</code> — web login (password + optional passkey)</li>
       <li><code>/</code> — this dashboard</li>
       <li><code>/security</code> — sessions and passkey management</li>
+      <li><code>/exclusions</code> — admin-managed capture IP/CIDR exclusions</li>
       <li><code>/cookie-security</code> — paste and grade <code>Set-Cookie</code> headers</li>
       <li><code>/logout</code> — sign out</li>
       <li><code>/requests</code> — searchable request list, sort by IP</li>

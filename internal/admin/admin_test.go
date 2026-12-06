@@ -18,6 +18,7 @@ import (
 
 	"github.com/RogerBergling/hook/internal/config"
 	"github.com/RogerBergling/hook/internal/events"
+	"github.com/RogerBergling/hook/internal/exclusions"
 	"github.com/RogerBergling/hook/internal/id"
 	"github.com/RogerBergling/hook/internal/model"
 	"github.com/RogerBergling/hook/internal/store"
@@ -55,7 +56,11 @@ func newAdminTestServer(t *testing.T, cfg config.Config) (*httptest.Server, *sto
 	}
 	t.Cleanup(func() { _ = st.Close() })
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	srv, err := New(cfg, st, logger, events.NewHub(), "test")
+	exclude, err := exclusions.New(context.Background(), st, cfg.ExcludeCIDRs, logger)
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv, err := New(cfg, st, logger, events.NewHub(), exclude, "test")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -287,7 +292,7 @@ func TestLoginPageAndSecurityPage(t *testing.T) {
 	}
 	helpBody, _ := io.ReadAll(help.Body)
 	help.Body.Close()
-	if help.StatusCode != 200 || !strings.Contains(string(helpBody), "capture excluded IPs") {
+	if help.StatusCode != 200 || !strings.Contains(string(helpBody), "excluded IPs") {
 		t.Fatalf("help page failed: status=%d", help.StatusCode)
 	}
 }
@@ -329,5 +334,50 @@ func TestCookieSecurityPage(t *testing.T) {
 	}
 	if !strings.Contains(string(body), "Missing HttpOnly") || !strings.Contains(string(body), "Missing Secure") {
 		t.Fatalf("analyzer did not report insecure flags")
+	}
+}
+
+func TestExclusionsPage(t *testing.T) {
+	cfg := adminTestConfig(t)
+	ts, st := newAdminTestServer(t, cfg)
+	client := newClient()
+	login(t, client, ts.URL)
+	csrf := csrfFromDashboard(t, client, ts.URL)
+
+	res, err := client.PostForm(ts.URL+"/exclusions", url.Values{
+		"csrf": {csrf}, "cidr": {"192.0.2.55"}, "note": {"monitoring"}, "return_to": {"/exclusions"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("add exclusion status=%d", res.StatusCode)
+	}
+	entries, err := st.ListExcludedIPs(context.Background())
+	if err != nil || len(entries) != 1 || entries[0].CIDR != "192.0.2.55/32" {
+		t.Fatalf("exclusion not stored: %+v err=%v", entries, err)
+	}
+	page, err := client.Get(ts.URL + "/exclusions")
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := io.ReadAll(page.Body)
+	page.Body.Close()
+	if page.StatusCode != 200 || !strings.Contains(string(body), "192.0.2.55/32") {
+		t.Fatalf("exclusion missing from page: status=%d", page.StatusCode)
+	}
+	res, err = client.PostForm(ts.URL+"/exclusions/"+strconv.FormatInt(entries[0].ID, 10)+"/delete", url.Values{
+		"csrf": {csrf}, "return_to": {"/exclusions"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("delete exclusion status=%d", res.StatusCode)
+	}
+	if entries, _ := st.ListExcludedIPs(context.Background()); len(entries) != 0 {
+		t.Fatalf("exclusion not deleted: %+v", entries)
 	}
 }

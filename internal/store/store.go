@@ -84,22 +84,17 @@ func (s *Store) migrate(ctx context.Context) error {
 	if err := s.db.QueryRowContext(ctx, "PRAGMA user_version").Scan(&version); err != nil {
 		return fmt.Errorf("read schema version: %w", err)
 	}
-	if version > 2 {
+	if version > 3 {
 		return fmt.Errorf("database schema version %d is newer than this build supports", version)
 	}
-	if version >= 1 {
-		if version < 2 {
-			return s.migrateV2(ctx)
+	if version < 1 {
+		tx, err := s.db.BeginTx(ctx, nil)
+		if err != nil {
+			return fmt.Errorf("begin migration: %w", err)
 		}
-		return nil
-	}
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return fmt.Errorf("begin migration: %w", err)
-	}
-	defer tx.Rollback()
-	stmts := []string{
-		`CREATE TABLE requests (
+		defer tx.Rollback()
+		stmts := []string{
+			`CREATE TABLE requests (
 			id INTEGER PRIMARY KEY AUTOINCREMENT,
 			uid TEXT NOT NULL UNIQUE,
 			received_at TEXT NOT NULL,
@@ -136,7 +131,7 @@ func (s *Store) migrate(ctx context.Context) error {
 			search_text TEXT NOT NULL DEFAULT '',
 			error TEXT NOT NULL DEFAULT ''
 		)`,
-		`CREATE TABLE sessions (
+			`CREATE TABLE sessions (
 			id TEXT PRIMARY KEY,
 			client_ip TEXT NOT NULL DEFAULT '',
 			user_agent TEXT NOT NULL DEFAULT '',
@@ -147,14 +142,14 @@ func (s *Store) migrate(ctx context.Context) error {
 			label TEXT NOT NULL DEFAULT '',
 			note TEXT NOT NULL DEFAULT ''
 		)`,
-		`CREATE TABLE form_fields (
+			`CREATE TABLE form_fields (
 			id INTEGER PRIMARY KEY AUTOINCREMENT,
 			request_id INTEGER NOT NULL REFERENCES requests(id) ON DELETE CASCADE,
 			source TEXT NOT NULL DEFAULT '',
 			name TEXT NOT NULL DEFAULT '',
 			value TEXT NOT NULL DEFAULT ''
 		)`,
-		`CREATE TABLE audit (
+			`CREATE TABLE audit (
 			id INTEGER PRIMARY KEY AUTOINCREMENT,
 			at TEXT NOT NULL,
 			at_unix INTEGER NOT NULL,
@@ -162,40 +157,51 @@ func (s *Store) migrate(ctx context.Context) error {
 			action TEXT NOT NULL DEFAULT '',
 			details TEXT NOT NULL DEFAULT ''
 		)`,
-		`CREATE INDEX idx_requests_received ON requests(received_unix DESC)`,
-		`CREATE INDEX idx_requests_ip ON requests(client_ip, received_unix DESC)`,
-		`CREATE INDEX idx_requests_session ON requests(session_id, received_unix DESC)`,
-		`CREATE INDEX idx_requests_starred ON requests(starred, received_unix DESC)`,
-		`CREATE INDEX idx_requests_method ON requests(method, received_unix DESC)`,
-		`CREATE INDEX idx_requests_uid ON requests(uid)`,
-		`CREATE INDEX idx_sessions_last ON sessions(last_seen DESC)`,
-		`CREATE INDEX idx_sessions_ip ON sessions(client_ip)`,
-		`CREATE INDEX idx_form_fields_request ON form_fields(request_id)`,
-		`CREATE INDEX idx_form_fields_name ON form_fields(name)`,
-		`CREATE INDEX idx_audit_at ON audit(at_unix DESC)`,
-		`CREATE VIRTUAL TABLE requests_fts USING fts5(search_text, content='requests', content_rowid='id', tokenize='trigram')`,
-		`CREATE TRIGGER requests_fts_ai AFTER INSERT ON requests BEGIN
+			`CREATE INDEX idx_requests_received ON requests(received_unix DESC)`,
+			`CREATE INDEX idx_requests_ip ON requests(client_ip, received_unix DESC)`,
+			`CREATE INDEX idx_requests_session ON requests(session_id, received_unix DESC)`,
+			`CREATE INDEX idx_requests_starred ON requests(starred, received_unix DESC)`,
+			`CREATE INDEX idx_requests_method ON requests(method, received_unix DESC)`,
+			`CREATE INDEX idx_requests_uid ON requests(uid)`,
+			`CREATE INDEX idx_sessions_last ON sessions(last_seen DESC)`,
+			`CREATE INDEX idx_sessions_ip ON sessions(client_ip)`,
+			`CREATE INDEX idx_form_fields_request ON form_fields(request_id)`,
+			`CREATE INDEX idx_form_fields_name ON form_fields(name)`,
+			`CREATE INDEX idx_audit_at ON audit(at_unix DESC)`,
+			`CREATE VIRTUAL TABLE requests_fts USING fts5(search_text, content='requests', content_rowid='id', tokenize='trigram')`,
+			`CREATE TRIGGER requests_fts_ai AFTER INSERT ON requests BEGIN
 			INSERT INTO requests_fts(rowid, search_text) VALUES (new.id, new.search_text);
 		END`,
-		`CREATE TRIGGER requests_fts_ad AFTER DELETE ON requests BEGIN
+			`CREATE TRIGGER requests_fts_ad AFTER DELETE ON requests BEGIN
 			INSERT INTO requests_fts(requests_fts, rowid, search_text) VALUES('delete', old.id, old.search_text);
 		END`,
-		`CREATE TRIGGER requests_fts_au AFTER UPDATE OF search_text ON requests BEGIN
+			`CREATE TRIGGER requests_fts_au AFTER UPDATE OF search_text ON requests BEGIN
 			INSERT INTO requests_fts(requests_fts, rowid, search_text) VALUES('delete', old.id, old.search_text);
 			INSERT INTO requests_fts(rowid, search_text) VALUES (new.id, new.search_text);
 		END`,
-		`INSERT INTO requests_fts(requests_fts) VALUES('rebuild')`,
-		`PRAGMA user_version = 1`,
-	}
-	for _, stmt := range stmts {
-		if _, err := tx.ExecContext(ctx, stmt); err != nil {
-			return fmt.Errorf("apply schema: %w", err)
+			`INSERT INTO requests_fts(requests_fts) VALUES('rebuild')`,
+			`PRAGMA user_version = 1`,
 		}
+		for _, stmt := range stmts {
+			if _, err := tx.ExecContext(ctx, stmt); err != nil {
+				return fmt.Errorf("apply schema: %w", err)
+			}
+		}
+		if err := tx.Commit(); err != nil {
+			return fmt.Errorf("commit schema: %w", err)
+		}
+		version = 1
 	}
-	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("commit schema: %w", err)
+	if version < 2 {
+		if err := s.migrateV2(ctx); err != nil {
+			return err
+		}
+		version = 2
 	}
-	return s.migrateV2(ctx)
+	if version < 3 {
+		return s.migrateV3(ctx)
+	}
+	return nil
 }
 
 func (s *Store) migrateV2(ctx context.Context) error {
@@ -235,6 +241,34 @@ func (s *Store) migrateV2(ctx context.Context) error {
 	}
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("commit auth schema: %w", err)
+	}
+	return nil
+}
+
+func (s *Store) migrateV3(ctx context.Context) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin exclusion migration: %w", err)
+	}
+	defer tx.Rollback()
+	stmts := []string{
+		`CREATE TABLE excluded_ips (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			cidr TEXT NOT NULL UNIQUE,
+			note TEXT NOT NULL DEFAULT '',
+			created_unix INTEGER NOT NULL,
+			created_by TEXT NOT NULL DEFAULT ''
+		)`,
+		`CREATE INDEX idx_excluded_ips_created ON excluded_ips(created_unix DESC)`,
+		`PRAGMA user_version = 3`,
+	}
+	for _, stmt := range stmts {
+		if _, err := tx.ExecContext(ctx, stmt); err != nil {
+			return fmt.Errorf("apply exclusion schema: %w", err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit exclusion schema: %w", err)
 	}
 	return nil
 }

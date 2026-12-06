@@ -15,6 +15,7 @@ import (
 	"github.com/RogerBergling/hook/internal/capture"
 	"github.com/RogerBergling/hook/internal/config"
 	"github.com/RogerBergling/hook/internal/events"
+	"github.com/RogerBergling/hook/internal/exclusions"
 	"github.com/RogerBergling/hook/internal/store"
 )
 
@@ -50,11 +51,15 @@ func run() error {
 	defer st.Close()
 
 	hub := events.NewHub()
-	captureServer, err := capture.New(cfg, st, logger, hub, version)
+	exclusionManager, err := exclusions.New(context.Background(), st, cfg.ExcludeCIDRs, logger)
 	if err != nil {
 		return err
 	}
-	adminServer, err := admin.New(cfg, st, logger, hub, version)
+	captureServer, err := capture.New(cfg, st, logger, hub, exclusionManager, version)
+	if err != nil {
+		return err
+	}
+	adminServer, err := admin.New(cfg, st, logger, hub, exclusionManager, version)
 	if err != nil {
 		return err
 	}

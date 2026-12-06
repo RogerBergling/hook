@@ -11,7 +11,6 @@ import (
 	"io/fs"
 	"log/slog"
 	"net/http"
-	"net/netip"
 	"net/url"
 	"strconv"
 	"strings"
@@ -19,6 +18,7 @@ import (
 
 	"github.com/RogerBergling/hook/internal/config"
 	"github.com/RogerBergling/hook/internal/events"
+	"github.com/RogerBergling/hook/internal/exclusions"
 	"github.com/RogerBergling/hook/internal/id"
 	"github.com/RogerBergling/hook/internal/model"
 	"github.com/RogerBergling/hook/internal/store"
@@ -31,6 +31,7 @@ type Server struct {
 	store     *store.Store
 	log       *slog.Logger
 	hub       *events.Hub
+	exclude   *exclusions.Manager
 	version   string
 	page      *template.Template
 	auditPage *template.Template
@@ -39,7 +40,7 @@ type Server struct {
 }
 
 // New creates the public capture server.
-func New(cfg config.Config, st *store.Store, log *slog.Logger, hub *events.Hub, version string) (*Server, error) {
+func New(cfg config.Config, st *store.Store, log *slog.Logger, hub *events.Hub, exclude *exclusions.Manager, version string) (*Server, error) {
 	page, err := template.ParseFS(webui.Public, "public/index.html")
 	if err != nil {
 		return nil, fmt.Errorf("parse public page: %w", err)
@@ -57,6 +58,7 @@ func New(cfg config.Config, st *store.Store, log *slog.Logger, hub *events.Hub, 
 		store:     st,
 		log:       log,
 		hub:       hub,
+		exclude:   exclude,
 		version:   version,
 		page:      page,
 		auditPage: auditPage,
@@ -122,6 +124,7 @@ func (s *Server) capture(w http.ResponseWriter, r *http.Request, landing bool) {
 		// connection indefinitely; close it afterward if more remains.
 		_, _ = io.Copy(io.Discard, io.LimitReader(r.Body, 1<<20))
 		r.Close = true
+		w.Header().Del("X-Hook-Request-Id")
 		w.Header().Set("X-Hook-Stored", "false")
 		w.Header().Set("X-Hook-Excluded", "true")
 		s.log.Debug("capture excluded by IP", "client_ip", clientIP, "method", r.Method, "path", r.URL.Path)
@@ -351,14 +354,7 @@ func setCaptureHeaders(w http.ResponseWriter) {
 }
 
 func (s *Server) excludedClient(ip string) bool {
-	if len(s.cfg.ExcludeCIDRs) == 0 {
-		return false
-	}
-	addr, err := netip.ParseAddr(ip)
-	if err != nil {
-		return false
-	}
-	return inPrefixes(addr, s.cfg.ExcludeCIDRs)
+	return s.exclude != nil && s.exclude.Excluded(ip)
 }
 
 func (s *Server) applyCORS(w http.ResponseWriter, r *http.Request) {
