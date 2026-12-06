@@ -684,3 +684,19 @@ footer {
   .login-form-inline { width: 100%; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; }
   .login-note { text-align: left; }
 }
+
+/* Client audit snippet on the start page */
+.client-audit-panel {
+  display: grid;
+  grid-template-columns: minmax(0, .75fr) minmax(0, 1.25fr);
+  gap: 24px;
+  align-items: start;
+  margin-top: 18px;
+}
+.client-audit-copy h2 { margin: 0 0 9px; font-size: clamp(23px, 2.8vw, 32px); letter-spacing: -.04em; }
+.client-audit-copy p:not(.label):not(.micro) { margin: 0 0 12px; color: var(--muted); font-size: 12.5px; line-height: 1.65; }
+.client-audit-code { min-width: 0; }
+.client-audit-code .copy-block pre { max-height: 360px; }
+@media (max-width: 880px) {
+  .client-audit-panel { grid-template-columns: 1fr; }
+}

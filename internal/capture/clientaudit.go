@@ -1,11 +1,5 @@
 package capture
 
-import (
-	"net/http"
-	"strings"
-	"time"
-)
-
 const clientAuditSnippet = `(async function () {
   const endpoint = "__ENDPOINT__";
   const INCLUDE_RAW_COOKIES = false; // change only with authorization
@@ -136,29 +130,3 @@ const clientAuditSnippet = `(async function () {
     console.error("hook client audit failed:", err);
   }
 })();`
-
-type clientAuditData struct {
-	BaseURL  string
-	Endpoint string
-	Version  string
-	Year     int
-	Snippet  string
-}
-
-func (s *Server) serveClientAudit(w http.ResponseWriter, r *http.Request) {
-	setPublicHeaders(w)
-	baseURL := s.publicBaseURL(r)
-	endpoint := baseURL + "/browser-context"
-	data := clientAuditData{
-		BaseURL:  baseURL,
-		Endpoint: endpoint,
-		Version:  s.version,
-		Year:     time.Now().Year(),
-		Snippet:  strings.ReplaceAll(clientAuditSnippet, "__ENDPOINT__", endpoint),
-	}
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.Header().Set("Cache-Control", "no-store")
-	if err := s.clientAuditPage.Execute(w, data); err != nil {
-		s.log.Error("render client audit page", "err", err)
-	}
-}

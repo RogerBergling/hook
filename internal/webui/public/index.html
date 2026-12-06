@@ -138,6 +138,30 @@
       </div>
     </section>
 
+    <section class="panel client-audit-panel" id="client-audit" aria-labelledby="client-audit-title">
+      <div class="client-audit-copy">
+        <p class="label">AUTHORIZED CLIENT AUDIT</p>
+        <h2 id="client-audit-title">Audit another origin.</h2>
+        <p>
+          Copy this snippet onto an application you own or are authorized to test.
+          It reports browser/OS hints, screen, timezone, hardware, network, WebGL,
+          storage keys, and cookie names. Raw JS-visible cookie values are disabled
+          by default with <code>INCLUDE_RAW_COOKIES</code>.
+        </p>
+        <p class="micro">
+          Posts to <code>/browser-context</code> and appears in the admin under the
+          <code>browser-context</code> tag. JavaScript cannot read <code>HttpOnly</code>
+          cookies, cookie flags, or cookies from another origin.
+        </p>
+      </div>
+      <div class="client-audit-code">
+        <div class="copy-block">
+          <button class="copy ghost" type="button" data-copy-target="client-audit-snippet">copy snippet</button>
+          <pre id="client-audit-snippet">{{.ClientSnippet}}</pre>
+        </div>
+      </div>
+    </section>
+
     <section class="admin-showcase" aria-labelledby="admin-showcase-title">
       <div class="showcase-copy">
         <p class="label">THE ADMIN SIDE</p>
@@ -194,7 +218,7 @@
   </main>
 
   <footer>
-    <span>hook · capture everything, expose nothing · <a href="/_hook/cookie-audit">cookie audit</a> · <a href="/_hook/client-audit">client audit</a></span>
+    <span>hook · capture everything, expose nothing · <a href="/_hook/cookie-audit">cookie audit</a> · <a href="#client-audit">client audit</a></span>
     <span>v{{.Version}} · {{.Year}}</span>
   </footer>
 

@@ -138,7 +138,6 @@ callbacks and webhooks on `/` working while giving humans a page at the root.
 | `GET /` | public landing page for browser navigations (also captured) |
 | `GET /_hook/` | alias for the landing page (not captured) |
 | `GET /_hook/cookie-audit` | cookie exposure audit page (not captured) |
-| `GET /_hook/client-audit` | authorized client/browser audit snippet (not captured) |
 | `GET /_hook/healthz` | public liveness/readiness check |
 | `GET /_hook/static/*` | public CSS/JS/favicon |
 
@@ -218,9 +217,10 @@ request. Cross-origin and `HttpOnly` cookies remain inaccessible to the page.
 
 ### Client audit snippet for authorized origins
 
-Open `https://hook.example.com/_hook/client-audit`. It provides a copyable
-JavaScript snippet for running on an application you own or are authorized to
-test. It reports:
+The **Authorized client audit** section is on the public start page:
+`https://hook.example.com/#client-audit`. It provides a copyable JavaScript
+snippet for running on an application you own or are authorized to test. It
+reports:
 
 - browser/OS hints and User-Agent Client Hints (including OS/platform version
   where the browser exposes it)
