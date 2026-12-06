@@ -229,12 +229,23 @@ reports:
 - storage estimate and storage keys
 - cookie names and value lengths
 
-Raw JS-visible cookie values are controlled by `INCLUDE_RAW_COOKIES`, which is
-`false` in the copied snippet. Change it only with authorization; raw values can
-be session tokens. The report is posted to `/browser-context` and tagged
-`browser-context` in the admin. JavaScript still cannot read `HttpOnly` cookies,
-cookie flags, or another origin's cookies. Use the cookie analyzer for
+Raw JS-visible cookie values are controlled by the server setting:
+
+```dotenv
+CLIENT_AUDIT_INCLUDE_RAW_COOKIES=false
+```
+
+When `true`, the generated start-page snippet sets `INCLUDE_RAW_COOKIES = true`.
+The default is `false`; change it only with authorization because raw values can
+be live session tokens. The snippet's own `INCLUDE_RAW_COOKIES` constant is still
+available for a one-off change. The report is posted to `/browser-context` and
+tagged `browser-context` in the admin. JavaScript still cannot read `HttpOnly`
+cookies, cookie flags, or another origin's cookies. Use the cookie analyzer for
 `Set-Cookie` flags.
+
+The separate **collect & send browser context** button always asks the visitor
+with its own “Include raw JS-visible cookie values” checkbox; the server setting
+only controls the generated client-audit snippet.
 
 ### Cookie security analyzer
 
@@ -526,6 +537,7 @@ the complete annotated set. The most important:
 | `CAPTURE_OPTIONS_STATUS` | `204` | Response to `OPTIONS`. |
 | `ALLOW_RESPONSE_OVERRIDES` | `false` | Allow `__hook_*` query overrides. |
 | `CORS_ALLOW_ORIGIN` | `*` | CORS origin or comma-separated list; empty disables. |
+| `CLIENT_AUDIT_INCLUDE_RAW_COOKIES` | `false` | Default raw-cookie switch in the start-page client-audit snippet. |
 | `EXCLUDE_IPS` | empty | Optional read-only baseline; admin Exclusions adds more. |
 | `SMTP_ENABLED` | `false` | Send an email for every stored request. |
 | `SMTP_HOST` / `SMTP_PORT` | empty / `25` | Internal SMTP relay. |

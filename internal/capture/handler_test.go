@@ -315,6 +315,23 @@ func TestBrowserContextReportTagged(t *testing.T) {
 	}
 }
 
+func TestClientAuditSnippetRawCookieSetting(t *testing.T) {
+	cfg := testConfig(t)
+	cfg.ClientAuditRawCookies = true
+	ts, _ := newTestServer(t, cfg)
+	req, _ := http.NewRequest("GET", ts.URL+"/", nil)
+	req.Header.Set("Accept", "text/html")
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := io.ReadAll(res.Body)
+	res.Body.Close()
+	if !strings.Contains(string(body), "const INCLUDE_RAW_COOKIES = true;") {
+		t.Fatalf("raw cookie setting was not applied to the snippet")
+	}
+}
+
 func TestRootLandingIsCaptured(t *testing.T) {
 	cfg := testConfig(t)
 	ts, st := newTestServer(t, cfg)

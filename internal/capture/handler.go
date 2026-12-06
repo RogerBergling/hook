@@ -385,16 +385,22 @@ func (s *Server) applyCORS(w http.ResponseWriter, r *http.Request) {
 func (s *Server) servePage(w http.ResponseWriter, r *http.Request) {
 	setPublicHeaders(w)
 	baseURL := s.publicBaseURL(r)
+	snippet := strings.ReplaceAll(clientAuditSnippet, "__ENDPOINT__", baseURL+"/browser-context")
+	if s.cfg.ClientAuditRawCookies {
+		snippet = strings.Replace(snippet, "const INCLUDE_RAW_COOKIES = false;", "const INCLUDE_RAW_COOKIES = true;", 1)
+	}
 	data := struct {
-		BaseURL       string
-		Version       string
-		Year          int
-		ClientSnippet string
+		BaseURL          string
+		Version          string
+		Year             int
+		ClientSnippet    string
+		ClientRawCookies bool
 	}{
-		BaseURL:       baseURL,
-		Version:       s.version,
-		Year:          time.Now().Year(),
-		ClientSnippet: strings.ReplaceAll(clientAuditSnippet, "__ENDPOINT__", baseURL+"/browser-context"),
+		BaseURL:          baseURL,
+		Version:          s.version,
+		Year:             time.Now().Year(),
+		ClientSnippet:    snippet,
+		ClientRawCookies: s.cfg.ClientAuditRawCookies,
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")

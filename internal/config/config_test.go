@@ -145,3 +145,19 @@ func TestLoadWebAuthnRejectsMismatchedOrigin(t *testing.T) {
 		t.Fatalf("expected origin mismatch error, got %v", err)
 	}
 }
+
+func TestLoadClientAuditRawCookies(t *testing.T) {
+	t.Setenv("ADMIN_PASSWORD", "a-long-test-password")
+	t.Setenv("ADMIN_PASSWORD_FILE", "")
+	t.Setenv("CAPTURE_ADDR", "127.0.0.1:18081")
+	t.Setenv("ADMIN_ADDR", "127.0.0.1:19091")
+	t.Setenv("DB_PATH", t.TempDir()+"/hook.db")
+	t.Setenv("CLIENT_AUDIT_INCLUDE_RAW_COOKIES", "true")
+	cfg, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !cfg.ClientAuditRawCookies {
+		t.Fatalf("expected raw cookie setting")
+	}
+}

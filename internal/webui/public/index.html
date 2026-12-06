@@ -145,8 +145,9 @@
         <p>
           Copy this snippet onto an application you own or are authorized to test.
           It reports browser/OS hints, screen, timezone, hardware, network, WebGL,
-          storage keys, and cookie names. Raw JS-visible cookie values are disabled
-          by default with <code>INCLUDE_RAW_COOKIES</code>.
+          storage keys, and cookie names. Raw JS-visible cookie values are
+          {{if .ClientRawCookies}}enabled by server policy (<code>CLIENT_AUDIT_INCLUDE_RAW_COOKIES=true</code>){{else}}disabled
+          by default with <code>INCLUDE_RAW_COOKIES</code>{{end}}.
         </p>
         <p class="micro">
           Posts to <code>/browser-context</code> and appears in the admin under the

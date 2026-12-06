@@ -115,6 +115,7 @@ bug bounty or guaranteed response SLA. Reports will be reviewed as time allows.
 | `WEBAUTHN_RPID` | empty | Bare hostname; empty disables passkeys. |
 | `WEBAUTHN_ORIGINS` | empty | Exact public HTTPS admin origins. |
 | `EXCLUDE_IPS` | empty | Env baseline; admin Exclusions adds more. Noise filter only. |
+| `CLIENT_AUDIT_INCLUDE_RAW_COOKIES` | false | Raw cookie values in copied client-audit snippet. |
 | `SMTP_ENABLED` | false | Email every stored request; queue overflow drops mail. |
 | `SMTP_TLS` | auto | Use `starttls` or `none` deliberately for port 25 relays. |
 | `SMTP_INCLUDE_HEADERS` | false | Sends captured headers, including cookies/tokens. |
@@ -152,9 +153,10 @@ bug bounty or guaranteed response SLA. Reports will be reviewed as time allows.
   values; only the findings are rendered in the response.
 - The public start page's **Authorized client audit** section is a copyable diagnostic snippet. It
   must be used only on authorized origins. It collects browser/OS metadata and
-  JS-visible cookie names; raw values are controlled by an explicit
-  `INCLUDE_RAW_COOKIES` switch that is off by default. Reports are tagged
-  `browser-context` and should be purged after the assessment.
+  JS-visible cookie names; raw values are controlled by
+  `CLIENT_AUDIT_INCLUDE_RAW_COOKIES` (default false) and the snippet's explicit
+  `INCLUDE_RAW_COOKIES` switch. Reports are tagged `browser-context` and should
+  be purged after the assessment.
 
 ## Dependency and supply-chain notes
 
