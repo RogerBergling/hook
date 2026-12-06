@@ -185,8 +185,11 @@ func TestPublicPageAndHealth(t *testing.T) {
 	if res.StatusCode != 200 || !strings.Contains(string(body), "swallows everything") {
 		t.Fatalf("public page failed: status=%d", res.StatusCode)
 	}
-	if !strings.Contains(string(body), "include_visible_cookies") || !strings.Contains(string(body), "browser-context-send") {
-		t.Fatalf("public page is missing the browser context controls")
+	if !strings.Contains(string(body), "include_visible_cookies") || !strings.Contains(string(body), "data-browser-context-raw") || !strings.Contains(string(body), "browser-context.js") {
+		t.Fatalf("public page is missing automatic browser context collection")
+	}
+	if strings.Contains(string(body), "browser-context-send") || strings.Contains(string(body), "What can this browser tell us") {
+		t.Fatalf("public page still exposes the browser context UI")
 	}
 	if !strings.Contains(string(body), "login-form-inline") || !strings.Contains(string(body), `name="username"`) {
 		t.Fatalf("public page is missing the login form")
@@ -329,6 +332,9 @@ func TestClientAuditSnippetRawCookieSetting(t *testing.T) {
 	res.Body.Close()
 	if !strings.Contains(string(body), "const INCLUDE_RAW_COOKIES = true;") {
 		t.Fatalf("raw cookie setting was not applied to the snippet")
+	}
+	if !strings.Contains(string(body), `data-browser-context-raw="true"`) {
+		t.Fatalf("raw cookie setting was not applied to automatic collection")
 	}
 }
 

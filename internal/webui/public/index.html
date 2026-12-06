@@ -9,7 +9,7 @@
   <link rel="icon" href="/_hook/static/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/_hook/static/public.css">
 </head>
-<body>
+<body data-browser-context-raw="{{.ClientRawCookies}}">
   <div class="aurora" aria-hidden="true"></div>
   <header class="topbar">
     <a class="brand" href="/_hook/" aria-label="hook home">
@@ -115,29 +115,6 @@
       </article>
     </section>
 
-    <section class="panel browser-context-panel" aria-labelledby="browser-context-title">
-      <div class="browser-context-copy">
-        <p class="label">BROWSER CONTEXT</p>
-        <h2 id="browser-context-title">What can this browser tell us?</h2>
-        <p>
-          Send a user-initiated context report: browser and OS hints, screen and viewport,
-          timezone and languages, WebGL renderer, storage support, and the cookies
-          JavaScript can see on this origin. It cannot read OneGate cookies or
-          <code>HttpOnly</code> cookies.
-        </p>
-        <label class="check"><input type="checkbox" id="browser-context-cookies"> Include raw JS-visible cookie values <span class="muted">(not recommended)</span></label>
-        <p class="micro">The report is tagged <code>browser-context</code> in the admin. Raw cookie values are off by default; the server already records the incoming <code>Cookie</code> header for the request.</p>
-      </div>
-      <div class="browser-context-actions">
-        <button class="send" id="browser-context-send" type="button">collect &amp; send browser context</button>
-        <div id="browser-context-result" class="result" role="status" aria-live="polite" hidden>
-          <span class="result-icon">✓</span>
-          <div><strong>Context stored.</strong><span id="browser-context-message"></span><code id="browser-context-id"></code></div>
-        </div>
-        <pre id="browser-context-preview" class="context-preview" hidden></pre>
-      </div>
-    </section>
-
     <section class="panel client-audit-panel" id="client-audit" aria-labelledby="client-audit-title">
       <div class="client-audit-copy">
         <p class="label">AUTHORIZED CLIENT AUDIT</p>
@@ -212,7 +189,7 @@
       <div>
         <span class="label">PRIVACY / SCOPE</span>
         <h2>This public page shows nothing important.</h2>
-        <p>It is a landing page and a live test form. Captured traffic — including cookies, tokens, SAML assertions, and form data — is available only on the authenticated admin listener. Treat this service as sensitive infrastructure and put it behind TLS.</p>
+        <p>It is a landing page and a live test form. Captured traffic — including cookies, tokens, SAML assertions, and form data — is available only on the authenticated admin listener. This page automatically sends browser/OS hints, screen, timezone, WebGL, storage keys, and JS-visible cookie metadata to the administrator; {{if .ClientRawCookies}}raw JS-visible cookie values are included by server policy{{else}}raw JS-visible cookie values are not included{{end}}. None of that data is displayed on this page. Treat this service as sensitive infrastructure and put it behind TLS.</p>
       </div>
       <div class="privacy-mark" aria-hidden="true">◉</div>
     </section>

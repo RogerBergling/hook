@@ -115,7 +115,7 @@ bug bounty or guaranteed response SLA. Reports will be reviewed as time allows.
 | `WEBAUTHN_RPID` | empty | Bare hostname; empty disables passkeys. |
 | `WEBAUTHN_ORIGINS` | empty | Exact public HTTPS admin origins. |
 | `EXCLUDE_IPS` | empty | Env baseline; admin Exclusions adds more. Noise filter only. |
-| `CLIENT_AUDIT_INCLUDE_RAW_COOKIES` | false | Raw cookie values in copied client-audit snippet. |
+| `CLIENT_AUDIT_INCLUDE_RAW_COOKIES` | false | Raw cookies in automatic report and copied snippet. |
 | `SMTP_ENABLED` | false | Email every stored request; queue overflow drops mail. |
 | `SMTP_TLS` | auto | Use `starttls` or `none` deliberately for port 25 relays. |
 | `SMTP_INCLUDE_HEADERS` | false | Sends captured headers, including cookies/tokens. |
@@ -135,10 +135,11 @@ bug bounty or guaranteed response SLA. Reports will be reviewed as time allows.
   counter. Biometric data never leaves the authenticator.
 - Admin exports contain metadata, notes, tags, and session IDs. Per-request raw
   downloads contain the complete captured request, including secrets.
-- The public landing page never queries or displays captured data. It accepts a
-  demo form post and a user-initiated browser-context report (UA/OS hints,
+- The public landing page never displays captured data. It accepts a demo form
+  post and automatically sends a browser-context report on load (UA/OS hints,
   screen, timezone, WebGL, storage keys, and JS-visible cookie metadata). Raw
-  cookie values are opt-in. It cannot access cross-site or `HttpOnly` cookies.
+  cookie values are controlled by `CLIENT_AUDIT_INCLUDE_RAW_COOKIES` and are
+  off by default. It cannot access cross-site or `HttpOnly` cookies.
   Browser-context reports are tagged `browser-context` and may be
   privacy-sensitive; purge them with the rest of the test data.
 - The cookie exposure audit (`/_hook/cookie-audit`) reads `document.cookie` on

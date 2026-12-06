@@ -198,8 +198,9 @@ login is on the separate private listener.
 
 ### Browser context reports
 
-The public start page has a **collect & send browser context** button. It is
-user-initiated and reports what the browser exposes to that page:
+The public start page automatically sends a browser-context report when it
+loads. It is not displayed to the visitor; only the authenticated admin can
+read it. The report contains what the browser exposes to that page:
 
 - browser and OS hints, including User-Agent Client Hints (`platformVersion`,
   architecture, bitness, model, full version list) where supported
@@ -207,13 +208,14 @@ user-initiated and reports what the browser exposes to that page:
 - hardware concurrency, device memory, touch points
 - WebGL vendor/renderer and media preferences
 - storage estimate, local/session storage keys
-- `Cookie` names and JavaScript-visible values when the explicit raw-cookie
-  checkbox is enabled
+- `Cookie` names and JavaScript-visible values
 
 The report is stored as a normal request with the `browser-context` tag:
-`/requests?tag=browser-context`. Raw JS-visible cookie values are off by
-default. The server already records the incoming `Cookie` header on every
-request. Cross-origin and `HttpOnly` cookies remain inaccessible to the page.
+`/requests?tag=browser-context`. Raw JS-visible cookie values are controlled by
+`CLIENT_AUDIT_INCLUDE_RAW_COOKIES` (`false` by default) and are never shown on
+the public page. The server already records the incoming `Cookie` header on
+every request. Cross-origin and `HttpOnly` cookies remain inaccessible to the
+page.
 
 ### Client audit snippet for authorized origins
 
@@ -235,7 +237,7 @@ Raw JS-visible cookie values are controlled by the server setting:
 CLIENT_AUDIT_INCLUDE_RAW_COOKIES=false
 ```
 
-When `true`, the generated start-page snippet sets `INCLUDE_RAW_COOKIES = true`.
+When `true`, both the automatic page-load report and the generated start-page snippet include raw JS-visible cookie values.
 The default is `false`; change it only with authorization because raw values can
 be live session tokens. The snippet's own `INCLUDE_RAW_COOKIES` constant is still
 available for a one-off change. The report is posted to `/browser-context` and
@@ -537,7 +539,7 @@ the complete annotated set. The most important:
 | `CAPTURE_OPTIONS_STATUS` | `204` | Response to `OPTIONS`. |
 | `ALLOW_RESPONSE_OVERRIDES` | `false` | Allow `__hook_*` query overrides. |
 | `CORS_ALLOW_ORIGIN` | `*` | CORS origin or comma-separated list; empty disables. |
-| `CLIENT_AUDIT_INCLUDE_RAW_COOKIES` | `false` | Default raw-cookie switch in the start-page client-audit snippet. |
+| `CLIENT_AUDIT_INCLUDE_RAW_COOKIES` | `false` | Raw cookies in the automatic browser-context report and client-audit snippet. |
 | `EXCLUDE_IPS` | empty | Optional read-only baseline; admin Exclusions adds more. |
 | `SMTP_ENABLED` | `false` | Send an email for every stored request. |
 | `SMTP_HOST` / `SMTP_PORT` | empty / `25` | Internal SMTP relay. |
