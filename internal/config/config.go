@@ -6,6 +6,7 @@ package config
 import (
 	"fmt"
 	"log/slog"
+	"net/mail"
 	"net/netip"
 	"net/url"
 	"os"
@@ -29,6 +30,22 @@ type Config struct {
 	ExcludeCIDRs        []netip.Prefix
 	AdminSessionTTL     time.Duration
 	AdminCookieSecure   string
+	SMTPEnabled         bool
+	SMTPHost            string
+	SMTPPort            int
+	SMTPFrom            string
+	SMTPTo              []string
+	SMTPHelo            string
+	SMTPUsername        string
+	SMTPPassword        string
+	SMTPTLS             string
+	SMTPTLSInsecure     bool
+	SMTPTimeout         time.Duration
+	SMTPSubjectPrefix   string
+	SMTPAdminURL        string
+	SMTPIncludeHeaders  bool
+	SMTPIncludeBody     bool
+	SMTPQueueSize       int
 	LoginMaxFailures    int
 	LoginWindow         time.Duration
 	WebAuthnRPID        string
@@ -81,6 +98,22 @@ func Load() (cfg Config, err error) {
 		ExcludeCIDRs:       mustCIDRs(env("EXCLUDE_IPS", "")),
 		AdminSessionTTL:    envDuration("ADMIN_SESSION_TTL", 12*time.Hour),
 		AdminCookieSecure:  strings.ToLower(env("ADMIN_COOKIE_SECURE", "auto")),
+		SMTPEnabled:        envBool("SMTP_ENABLED", false),
+		SMTPHost:           strings.TrimSpace(env("SMTP_HOST", "")),
+		SMTPPort:           envInt("SMTP_PORT", 25),
+		SMTPFrom:           strings.TrimSpace(env("SMTP_FROM", "")),
+		SMTPTo:             parseAddressList(env("SMTP_TO", "")),
+		SMTPHelo:           env("SMTP_HELO", "localhost"),
+		SMTPUsername:       env("SMTP_USERNAME", ""),
+		SMTPPassword:       env("SMTP_PASSWORD", ""),
+		SMTPTLS:            strings.ToLower(env("SMTP_TLS", "auto")),
+		SMTPTLSInsecure:    envBool("SMTP_TLS_INSECURE", false),
+		SMTPTimeout:        envDuration("SMTP_TIMEOUT", 10*time.Second),
+		SMTPSubjectPrefix:  env("SMTP_SUBJECT_PREFIX", "[hook]"),
+		SMTPAdminURL:       strings.TrimRight(env("SMTP_ADMIN_URL", ""), "/"),
+		SMTPIncludeHeaders: envBool("SMTP_INCLUDE_HEADERS", false),
+		SMTPIncludeBody:    envBool("SMTP_INCLUDE_BODY", false),
+		SMTPQueueSize:      envInt("SMTP_QUEUE_SIZE", 100),
 		LoginMaxFailures:   envInt("ADMIN_LOGIN_MAX_FAILURES", 10),
 		LoginWindow:        envDuration("ADMIN_LOGIN_WINDOW", 15*time.Minute),
 		WebAuthnRPID:       strings.TrimSpace(env("WEBAUTHN_RPID", "")),
@@ -225,6 +258,54 @@ func (c Config) validate() error {
 	if (c.WebAuthnRPID == "") != (len(c.WebAuthnOrigins) == 0) {
 		return fmt.Errorf("WEBAUTHN_RPID and WEBAUTHN_ORIGINS must be set together")
 	}
+	if c.SMTPEnabled {
+		if c.SMTPHost == "" {
+			return fmt.Errorf("SMTP_HOST is required when SMTP_ENABLED=true")
+		}
+		if c.SMTPPort < 1 || c.SMTPPort > 65535 {
+			return fmt.Errorf("SMTP_PORT must be between 1 and 65535")
+		}
+		if c.SMTPFrom == "" {
+			return fmt.Errorf("SMTP_FROM is required when SMTP_ENABLED=true")
+		}
+		if _, err := mail.ParseAddress(c.SMTPFrom); err != nil {
+			return fmt.Errorf("SMTP_FROM: %w", err)
+		}
+		if len(c.SMTPTo) == 0 {
+			return fmt.Errorf("SMTP_TO is required when SMTP_ENABLED=true")
+		}
+		for _, address := range c.SMTPTo {
+			if _, err := mail.ParseAddress(address); err != nil {
+				return fmt.Errorf("SMTP_TO %q: %w", address, err)
+			}
+		}
+		switch c.SMTPTLS {
+		case "none", "auto", "starttls":
+		default:
+			return fmt.Errorf("SMTP_TLS must be none, auto, or starttls")
+		}
+		if strings.TrimSpace(c.SMTPHelo) == "" {
+			return fmt.Errorf("SMTP_HELO must not be empty")
+		}
+		if strings.ContainsAny(c.SMTPHelo, "\r\n") {
+			return fmt.Errorf("SMTP_HELO contains control characters")
+		}
+		if strings.ContainsAny(c.SMTPSubjectPrefix, "\r\n") {
+			return fmt.Errorf("SMTP_SUBJECT_PREFIX contains control characters")
+		}
+		if c.SMTPTimeout < time.Second {
+			return fmt.Errorf("SMTP_TIMEOUT must be at least 1s")
+		}
+		if c.SMTPQueueSize < 1 || c.SMTPQueueSize > 100000 {
+			return fmt.Errorf("SMTP_QUEUE_SIZE must be between 1 and 100000")
+		}
+		if c.SMTPAdminURL != "" {
+			u, err := url.Parse(c.SMTPAdminURL)
+			if err != nil || !u.IsAbs() || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+				return fmt.Errorf("SMTP_ADMIN_URL must be an absolute http(s) URL")
+			}
+		}
+	}
 	if c.WebAuthnRPID != "" {
 		if strings.ContainsAny(c.WebAuthnRPID, "/: \t\r\n") {
 			return fmt.Errorf("WEBAUTHN_RPID must be a bare hostname without scheme or port")
@@ -287,6 +368,12 @@ func (c Config) LogSummary() []any {
 		"admin_cookie_secure", c.AdminCookieSecure,
 		"webauthn_rpid", c.WebAuthnRPID,
 		"webauthn_origins", strings.Join(c.WebAuthnOrigins, ","),
+		"smtp_enabled", c.SMTPEnabled,
+		"smtp_host", c.SMTPHost,
+		"smtp_port", c.SMTPPort,
+		"smtp_tls", c.SMTPTLS,
+		"smtp_include_headers", c.SMTPIncludeHeaders,
+		"smtp_include_body", c.SMTPIncludeBody,
 		"trust_proxy", c.TrustProxy,
 		"max_body_bytes", c.MaxBodyBytes,
 		"retention_days", c.RetentionDays,
@@ -415,6 +502,17 @@ func mustCIDRs(raw string) []netip.Prefix {
 		panic("invalid EXCLUDE_IPS: " + err.Error())
 	}
 	return prefixes
+}
+
+func parseAddressList(raw string) []string {
+	parts := strings.Split(raw, ",")
+	out := make([]string, 0, len(parts))
+	for _, part := range parts {
+		if part = strings.TrimSpace(part); part != "" {
+			out = append(out, part)
+		}
+	}
+	return out
 }
 
 func splitCSV(raw string) []string {

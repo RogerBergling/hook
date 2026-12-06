@@ -16,6 +16,7 @@ import (
 	"github.com/RogerBergling/hook/internal/config"
 	"github.com/RogerBergling/hook/internal/events"
 	"github.com/RogerBergling/hook/internal/exclusions"
+	"github.com/RogerBergling/hook/internal/notify"
 	"github.com/RogerBergling/hook/internal/store"
 )
 
@@ -55,7 +56,11 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	captureServer, err := capture.New(cfg, st, logger, hub, exclusionManager, version)
+	notifier, err := notify.New(cfg, logger)
+	if err != nil {
+		return err
+	}
+	captureServer, err := capture.New(cfg, st, logger, hub, exclusionManager, notifier, version)
 	if err != nil {
 		return err
 	}
@@ -131,6 +136,11 @@ func run() error {
 	}
 	if err := adminHTTP.Shutdown(shutdownCtx); err != nil {
 		shutdownErr = errors.Join(shutdownErr, err)
+	}
+	if notifier != nil {
+		if err := notifier.Close(shutdownCtx); err != nil {
+			shutdownErr = errors.Join(shutdownErr, err)
+		}
 	}
 	logger.Info("hook stopped")
 	return shutdownErr

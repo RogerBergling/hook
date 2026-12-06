@@ -54,7 +54,7 @@ func newTestServer(t *testing.T, cfg config.Config) (*httptest.Server, *store.St
 	if err != nil {
 		t.Fatal(err)
 	}
-	srv, err := New(cfg, st, logger, events.NewHub(), exclude, "test")
+	srv, err := New(cfg, st, logger, events.NewHub(), exclude, nil, "test")
 	if err != nil {
 		t.Fatal(err)
 	}

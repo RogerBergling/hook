@@ -21,6 +21,7 @@ import (
 	"github.com/RogerBergling/hook/internal/exclusions"
 	"github.com/RogerBergling/hook/internal/id"
 	"github.com/RogerBergling/hook/internal/model"
+	"github.com/RogerBergling/hook/internal/notify"
 	"github.com/RogerBergling/hook/internal/store"
 	"github.com/RogerBergling/hook/internal/webui"
 )
@@ -32,6 +33,7 @@ type Server struct {
 	log       *slog.Logger
 	hub       *events.Hub
 	exclude   *exclusions.Manager
+	notifier  notify.Notifier
 	version   string
 	page      *template.Template
 	auditPage *template.Template
@@ -40,7 +42,7 @@ type Server struct {
 }
 
 // New creates the public capture server.
-func New(cfg config.Config, st *store.Store, log *slog.Logger, hub *events.Hub, exclude *exclusions.Manager, version string) (*Server, error) {
+func New(cfg config.Config, st *store.Store, log *slog.Logger, hub *events.Hub, exclude *exclusions.Manager, notifier notify.Notifier, version string) (*Server, error) {
 	page, err := template.ParseFS(webui.Public, "public/index.html")
 	if err != nil {
 		return nil, fmt.Errorf("parse public page: %w", err)
@@ -59,6 +61,7 @@ func New(cfg config.Config, st *store.Store, log *slog.Logger, hub *events.Hub, 
 		log:       log,
 		hub:       hub,
 		exclude:   exclude,
+		notifier:  notifier,
 		version:   version,
 		page:      page,
 		auditPage: auditPage,
@@ -249,6 +252,9 @@ func (s *Server) capture(w http.ResponseWriter, r *http.Request, landing bool) {
 		BodySize:   req.BodySize,
 		SessionID:  req.SessionID,
 	})
+	if s.notifier != nil {
+		s.notifier.Notify(req)
+	}
 
 	if landing {
 		s.servePage(w, r)

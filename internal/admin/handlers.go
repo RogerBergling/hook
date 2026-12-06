@@ -582,6 +582,8 @@ type helpData struct {
 	SessionTTL      string
 	WebAuthnRPID    string
 	WebAuthnEnabled bool
+	SMTPEnabled     bool
+	SMTPHost        string
 }
 
 func (s *Server) helpPage(w http.ResponseWriter, r *http.Request) {
@@ -599,6 +601,8 @@ func (s *Server) helpPage(w http.ResponseWriter, r *http.Request) {
 		SessionTTL:      s.cfg.AdminSessionTTL.String(),
 		WebAuthnRPID:    s.cfg.WebAuthnRPID,
 		WebAuthnEnabled: s.webauthn != nil,
+		SMTPEnabled:     s.cfg.SMTPEnabled,
+		SMTPHost:        s.cfg.SMTPHost,
 	}
 	s.render(w, r, "help", data)
 }

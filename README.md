@@ -286,6 +286,48 @@ https://hook.example.com/callback?__hook_status=302&__hook_location=https://app.
 
 Only `http`, `https`, and absolute local paths are accepted for redirects.
 
+## Email notifications
+
+`hook` can send an email for every stored request. This is disabled by default.
+The intended setup is an internal SMTP relay on port 25:
+
+```dotenv
+SMTP_ENABLED=true
+SMTP_HOST=smtp.internal.example
+SMTP_PORT=25
+SMTP_FROM=hook@example.com
+SMTP_TO=ops@example.com,oncall@example.com
+SMTP_TLS=none
+SMTP_ADMIN_URL=https://admin.example.com
+```
+
+Delivery is asynchronous, so SMTP latency never blocks the capture response.
+If the queue fills, emails are dropped and a warning is logged. Excluded requests
+do not generate email.
+
+By default the message contains only metadata: method, URL, client IP, status,
+duration, body size, user agent, session, tags, note, request ID, and an optional
+admin link. Headers and body are **not** sent unless explicitly enabled:
+
+```dotenv
+SMTP_INCLUDE_HEADERS=false
+SMTP_INCLUDE_BODY=false
+```
+
+Those options can email cookies, authorization headers, SAML assertions, and
+form values. Enable them only if that is acceptable for the mailbox and its
+retention policy. Body emails are capped at 64 KiB.
+
+`SMTP_TLS` modes:
+
+- `auto` — use STARTTLS when the relay advertises it, otherwise plain
+- `starttls` — require STARTTLS
+- `none` — plain SMTP, typical for an internal port 25 relay
+
+`SMTP_TLS_INSECURE=true` is available for a self-signed internal certificate,
+but should be avoided. SMTP AUTH is optional via `SMTP_USERNAME` /
+`SMTP_PASSWORD`; plain auth generally requires TLS or localhost.
+
 ## Excluding monitoring systems
 
 Manage exclusions in the admin UI under **Exclusions**: add an IP or CIDR, add a
@@ -464,6 +506,13 @@ the complete annotated set. The most important:
 | `ALLOW_RESPONSE_OVERRIDES` | `false` | Allow `__hook_*` query overrides. |
 | `CORS_ALLOW_ORIGIN` | `*` | CORS origin or comma-separated list; empty disables. |
 | `EXCLUDE_IPS` | empty | Optional read-only baseline; admin Exclusions adds more. |
+| `SMTP_ENABLED` | `false` | Send an email for every stored request. |
+| `SMTP_HOST` / `SMTP_PORT` | empty / `25` | Internal SMTP relay. |
+| `SMTP_FROM` / `SMTP_TO` | empty | Sender and comma-separated recipients. |
+| `SMTP_TLS` | `auto` | `auto`, `starttls`, or `none`. |
+| `SMTP_INCLUDE_HEADERS` | `false` | Email captured headers (sensitive). |
+| `SMTP_INCLUDE_BODY` | `false` | Email body text up to 64 KiB (sensitive). |
+| `SMTP_ADMIN_URL` | empty | Admin base URL for request links. |
 | `TRUST_PROXY` | `false` | Honor forwarding headers from trusted peers. |
 | `TRUSTED_PROXY_CIDRS` | loopback + private | Peers allowed to supply forwarding headers. |
 | `RETENTION_DAYS` | `30` | Age retention; `0` disables. |

@@ -59,6 +59,9 @@ bug bounty or guaranteed response SLA. Reports will be reviewed as time allows.
   prevent it; hook logs cookies only from requests actually sent to it.
 - Denial of service against a deliberately open capture endpoint.
 - SAML/JWT signatures are not verified; decoded values are informational only.
+- Email notifications leave the hook host. The internal SMTP relay, mailbox,
+  mailbox retention, and any forwarding rules are outside hook's control.
+  Headers/body are not emailed unless explicitly enabled.
 - TLS is terminated by the operator's reverse proxy. Running the admin login
   over plaintext HTTP exposes passwords and session cookies to the local
   network. Set `ADMIN_COOKIE_SECURE=auto` and `TRUST_PROXY=true` behind HTTPS.
@@ -93,6 +96,8 @@ bug bounty or guaranteed response SLA. Reports will be reviewed as time allows.
       was captured.
 - [ ] Purge test data and rotate any live tokens/passwords after an SSO
       troubleshooting session.
+- [ ] Keep SMTP on a trusted internal relay, leave body/header emailing off by
+      default, and apply the mailbox's retention policy to notifications.
 - [ ] Review the audit log after shared access or incident response.
 - [ ] Keep the image and Go dependencies updated (CI runs `govulncheck`).
 - [ ] Pin the container image by digest for production if you need reproducible
@@ -110,6 +115,10 @@ bug bounty or guaranteed response SLA. Reports will be reviewed as time allows.
 | `WEBAUTHN_RPID` | empty | Bare hostname; empty disables passkeys. |
 | `WEBAUTHN_ORIGINS` | empty | Exact public HTTPS admin origins. |
 | `EXCLUDE_IPS` | empty | Env baseline; admin Exclusions adds more. Noise filter only. |
+| `SMTP_ENABLED` | false | Email every stored request; queue overflow drops mail. |
+| `SMTP_TLS` | auto | Use `starttls` or `none` deliberately for port 25 relays. |
+| `SMTP_INCLUDE_HEADERS` | false | Sends captured headers, including cookies/tokens. |
+| `SMTP_INCLUDE_BODY` | false | Sends captured body text up to 64 KiB. |
 | `TRUST_PROXY` | false | Never trust XFF from arbitrary peers. |
 | `ADMIN_API_TOKEN` | empty | Min 24 chars; metrics/export/events only; bypasses CSRF. |
 | `ALLOW_RESPONSE_OVERRIDES` | false | Enables open redirects when on. |
