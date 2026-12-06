@@ -217,6 +217,23 @@ the public page. The server already records the incoming `Cookie` header on
 every request. Cross-origin and `HttpOnly` cookies remain inaccessible to the
 page.
 
+If no `browser-context` report appears:
+
+1. Confirm the running container was rebuilt/pulled after the automatic-collection
+   change:
+   ```bash
+   docker compose pull
+   docker compose up -d --force-recreate
+   ```
+2. Hard-refresh the public page once to discard any old cached
+   `browser-context.js`; subsequent loads use `Cache-Control: no-cache`.
+3. Check **Exclusions** in the admin. If the resolved client IP is excluded, the
+   page and its context report are not stored.
+4. Open the browser Network panel and confirm `POST /browser-context` returns
+   200, or check the console for a JavaScript error.
+5. Look at `/requests?tag=browser-context`. The `CLIENT_AUDIT_INCLUDE_RAW_COOKIES`
+   setting only adds raw cookie values; it does not enable the automatic report.
+
 ### Client audit snippet for authorized origins
 
 The **Authorized client audit** section is on the public start page:

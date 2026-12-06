@@ -76,7 +76,9 @@ func New(cfg config.Config, st *store.Store, log *slog.Logger, hub *events.Hub, 
 	s.publicMux.HandleFunc("GET /_hook/cookie-audit", s.serveCookieAudit)
 	s.publicMux.Handle("GET /_hook/static/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		setPublicHeaders(w)
-		w.Header().Set("Cache-Control", "public, max-age=3600")
+		// Always revalidate public JS/CSS so an old browser-context.js cannot
+		// keep a previous manual-only version after an image update.
+		w.Header().Set("Cache-Control", "no-cache, must-revalidate")
 		s.static.ServeHTTP(w, r)
 	}))
 	return s, nil
