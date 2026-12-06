@@ -150,6 +150,11 @@ bug bounty or guaranteed response SLA. Reports will be reviewed as time allows.
 - The cookie security analyzer is admin-only, CSRF-protected, and processes
   pasted `Set-Cookie` headers in memory. It does not persist the raw header
   values; only the findings are rendered in the response.
+- The public `/_hook/client-audit` page is a copyable diagnostic snippet. It
+  must be used only on authorized origins. It collects browser/OS metadata and
+  JS-visible cookie names; raw values are controlled by an explicit
+  `INCLUDE_RAW_COOKIES` switch that is off by default. Reports are tagged
+  `browser-context` and should be purged after the assessment.
 
 ## Dependency and supply-chain notes
 

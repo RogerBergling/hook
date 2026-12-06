@@ -219,6 +219,20 @@ func TestPublicPageAndHealth(t *testing.T) {
 	}
 }
 
+func TestClientAuditPage(t *testing.T) {
+	cfg := testConfig(t)
+	ts, _ := newTestServer(t, cfg)
+	res, err := http.Get(ts.URL + "/_hook/client-audit")
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := io.ReadAll(res.Body)
+	res.Body.Close()
+	if res.StatusCode != 200 || !strings.Contains(string(body), "INCLUDE_RAW_COOKIES") || !strings.Contains(string(body), "/browser-context") {
+		t.Fatalf("client audit page failed: status=%d", res.StatusCode)
+	}
+}
+
 func TestCookieAuditPageAndReport(t *testing.T) {
 	cfg := testConfig(t)
 	ts, st := newTestServer(t, cfg)

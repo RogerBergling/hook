@@ -138,6 +138,7 @@ callbacks and webhooks on `/` working while giving humans a page at the root.
 | `GET /` | public landing page for browser navigations (also captured) |
 | `GET /_hook/` | alias for the landing page (not captured) |
 | `GET /_hook/cookie-audit` | cookie exposure audit page (not captured) |
+| `GET /_hook/client-audit` | authorized client/browser audit snippet (not captured) |
 | `GET /_hook/healthz` | public liveness/readiness check |
 | `GET /_hook/static/*` | public CSS/JS/favicon |
 
@@ -214,6 +215,26 @@ The report is stored as a normal request with the `browser-context` tag:
 `/requests?tag=browser-context`. Raw JS-visible cookie values are off by
 default. The server already records the incoming `Cookie` header on every
 request. Cross-origin and `HttpOnly` cookies remain inaccessible to the page.
+
+### Client audit snippet for authorized origins
+
+Open `https://hook.example.com/_hook/client-audit`. It provides a copyable
+JavaScript snippet for running on an application you own or are authorized to
+test. It reports:
+
+- browser/OS hints and User-Agent Client Hints (including OS/platform version
+  where the browser exposes it)
+- screen, viewport, timezone, languages
+- CPU/memory/touch hints, network, WebGL
+- storage estimate and storage keys
+- cookie names and value lengths
+
+Raw JS-visible cookie values are controlled by `INCLUDE_RAW_COOKIES`, which is
+`false` in the copied snippet. Change it only with authorization; raw values can
+be session tokens. The report is posted to `/browser-context` and tagged
+`browser-context` in the admin. JavaScript still cannot read `HttpOnly` cookies,
+cookie flags, or another origin's cookies. Use the cookie analyzer for
+`Set-Cookie` flags.
 
 ### Cookie security analyzer
 

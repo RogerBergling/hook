@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Client audit snippet · hook</title>
+  <link rel="icon" href="/_hook/static/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/_hook/static/public.css">
+</head>
+<body>
+  <div class="aurora" aria-hidden="true"></div>
+  <header class="topbar">
+    <a class="brand" href="/">
+      <span class="brand-mark">h</span>
+      <span class="brand-name">hook<span class="brand-dot">.</span></span>
+    </a>
+    <div class="topbar-meta">
+      <a href="/_hook/cookie-audit">cookie audit</a>
+      <a href="/_hook/">back to capture</a>
+      <span class="version">v{{.Version}}</span>
+    </div>
+  </header>
+
+  <main class="audit-main">
+    <section class="audit-hero">
+      <p class="eyebrow">AUTHORIZED CLIENT AUDIT</p>
+      <h1>Collect browser, OS, and visible cookie context.</h1>
+      <p class="lede">
+        Use this snippet only on applications you own or are authorized to test.
+        It reports User-Agent Client Hints, screen/viewport, timezone, hardware,
+        network, WebGL, storage keys, and cookie names. Raw cookie values are
+        disabled by default and require an explicit change in the snippet.
+      </p>
+      <div class="audit-warning">
+        <strong>Limits:</strong> JavaScript cannot read <code>HttpOnly</code>
+        cookies, cookie flags, or cookies belonging to another origin. Use the
+        <a href="/_hook/cookie-audit">cookie audit</a> for JS-visible values and
+        the admin <strong>Cookie audit</strong> analyzer for pasted
+        <code>Set-Cookie</code> headers.
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head"><div><h2>Copy the snippet</h2><p>Run it in the target application's console or a page on its origin.</p></div></div>
+      <div class="copy-block">
+        <button class="copy ghost" type="button" data-copy-target="client-audit-snippet">copy snippet</button>
+        <pre id="client-audit-snippet">{{.Snippet}}</pre>
+      </div>
+      <p class="micro">Posts to <code>{{.Endpoint}}</code>. It needs CORS from the target origin; the default <code>CORS_ALLOW_ORIGIN=*</code> permits it. The report appears in the admin under the <code>browser-context</code> tag.</p>
+    </section>
+
+    <section class="grid audit-grid">
+      <article class="panel">
+        <div class="panel-title"><span class="prompt">◈</span> What it collects</div>
+        <ul class="plain-list">
+          <li>OS, browser version, platform, and User-Agent Client Hints</li>
+          <li>screen, viewport, pixel ratio, color depth, orientation</li>
+          <li>timezone, locale, languages</li>
+          <li>CPU/memory/touch hints</li>
+          <li>network type, downlink, RTT, save-data</li>
+          <li>WebGL vendor/renderer</li>
+          <li>storage estimate and storage keys</li>
+          <li>cookie names and value lengths; raw values only when explicitly enabled</li>
+        </ul>
+      </article>
+      <article class="panel">
+        <div class="panel-title"><span class="prompt">!</span> Use responsibly</div>
+        <ul class="plain-list">
+          <li>Get written authorization before running it on a production application.</li>
+          <li>Use test accounts; do not collect credentials or cookies from real users unless the engagement explicitly permits it.</li>
+          <li>Raw cookie values are session tokens. If enabled, purge them after testing and rotate sessions.</li>
+          <li>The report is client-supplied and untrusted. Validate findings against <code>Set-Cookie</code> headers.</li>
+        </ul>
+        <p class="micro"><a href="/_hook/">return to capture</a></p>
+      </article>
+    </section>
+  </main>
+
+  <footer>
+    <span>hook · client audit snippet · authorized use only</span>
+    <span>v{{.Version}} · {{.Year}}</span>
+  </footer>
+  <script src="/_hook/static/public.js" defer></script>
+</body>
+</html>

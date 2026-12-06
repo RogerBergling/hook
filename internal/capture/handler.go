@@ -28,17 +28,18 @@ import (
 
 // Server routes the public capture handler and the reserved /_hook namespace.
 type Server struct {
-	cfg       config.Config
-	store     *store.Store
-	log       *slog.Logger
-	hub       *events.Hub
-	exclude   *exclusions.Manager
-	notifier  notify.Notifier
-	version   string
-	page      *template.Template
-	auditPage *template.Template
-	static    http.Handler
-	publicMux *http.ServeMux
+	cfg             config.Config
+	store           *store.Store
+	log             *slog.Logger
+	hub             *events.Hub
+	exclude         *exclusions.Manager
+	notifier        notify.Notifier
+	version         string
+	page            *template.Template
+	auditPage       *template.Template
+	clientAuditPage *template.Template
+	static          http.Handler
+	publicMux       *http.ServeMux
 }
 
 // New creates the public capture server.
@@ -51,21 +52,26 @@ func New(cfg config.Config, st *store.Store, log *slog.Logger, hub *events.Hub, 
 	if err != nil {
 		return nil, fmt.Errorf("parse cookie audit page: %w", err)
 	}
+	clientAuditPage, err := template.ParseFS(webui.Public, "public/client-audit.html")
+	if err != nil {
+		return nil, fmt.Errorf("parse client audit page: %w", err)
+	}
 	staticFS, err := fs.Sub(webui.Public, "public")
 	if err != nil {
 		return nil, fmt.Errorf("public assets: %w", err)
 	}
 	s := &Server{
-		cfg:       cfg,
-		store:     st,
-		log:       log,
-		hub:       hub,
-		exclude:   exclude,
-		notifier:  notifier,
-		version:   version,
-		page:      page,
-		auditPage: auditPage,
-		static:    http.StripPrefix("/_hook/static/", http.FileServer(http.FS(staticFS))),
+		cfg:             cfg,
+		store:           st,
+		log:             log,
+		hub:             hub,
+		exclude:         exclude,
+		notifier:        notifier,
+		version:         version,
+		page:            page,
+		auditPage:       auditPage,
+		clientAuditPage: clientAuditPage,
+		static:          http.StripPrefix("/_hook/static/", http.FileServer(http.FS(staticFS))),
 	}
 	s.publicMux = http.NewServeMux()
 	s.publicMux.HandleFunc("GET /_hook", func(w http.ResponseWriter, r *http.Request) {
@@ -74,6 +80,7 @@ func New(cfg config.Config, st *store.Store, log *slog.Logger, hub *events.Hub, 
 	s.publicMux.HandleFunc("GET /_hook/{$}", s.servePage)
 	s.publicMux.HandleFunc("GET /_hook/healthz", s.serveHealth)
 	s.publicMux.HandleFunc("GET /_hook/cookie-audit", s.serveCookieAudit)
+	s.publicMux.HandleFunc("GET /_hook/client-audit", s.serveClientAudit)
 	s.publicMux.Handle("GET /_hook/static/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		setPublicHeaders(w)
 		w.Header().Set("Cache-Control", "public, max-age=3600")
