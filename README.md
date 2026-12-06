@@ -183,9 +183,9 @@ cookies; there is no hidden cookie store.
 
 ### Public login form
 
-The upper-right **login** button on the public start page opens a login form that
-posts to the public capture endpoint at `/login`. The username, password,
-headers, cookies, and client details are captured and tagged `login`:
+The upper-right of the public start page has an inline **username / password /
+login** form. It posts to the public capture endpoint at `/login`. The username,
+password, headers, cookies, and client details are captured and tagged `login`:
 
 ```text
 /requests?tag=login

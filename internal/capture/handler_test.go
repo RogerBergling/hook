@@ -182,7 +182,7 @@ func TestPublicPageAndHealth(t *testing.T) {
 	if !strings.Contains(string(body), "include_visible_cookies") || !strings.Contains(string(body), "browser-context-send") {
 		t.Fatalf("public page is missing the browser context controls")
 	}
-	if !strings.Contains(string(body), "login-trigger") || !strings.Contains(string(body), "login-form") {
+	if !strings.Contains(string(body), "login-form-inline") || !strings.Contains(string(body), `name="username"`) {
 		t.Fatalf("public page is missing the login form")
 	}
 	if !strings.Contains(string(body), "/_hook/static/admin-dashboard.png") {
