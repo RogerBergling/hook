@@ -338,6 +338,19 @@ func TestClientAuditSnippetRawCookieSetting(t *testing.T) {
 	}
 }
 
+func TestPublicStaticAssetsHaveNoDocumentCSP(t *testing.T) {
+	cfg := testConfig(t)
+	ts, _ := newTestServer(t, cfg)
+	res, err := http.Get(ts.URL + "/_hook/static/public.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if res.StatusCode != 200 || res.Header.Get("Content-Security-Policy") != "" {
+		t.Fatalf("public static asset status=%d csp=%q", res.StatusCode, res.Header.Get("Content-Security-Policy"))
+	}
+}
+
 func TestRootLandingIsCaptured(t *testing.T) {
 	cfg := testConfig(t)
 	ts, st := newTestServer(t, cfg)

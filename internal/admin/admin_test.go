@@ -229,6 +229,19 @@ func TestAdminAuthAndCSRF(t *testing.T) {
 	}
 }
 
+func TestAdminStaticAssetsHaveNoDocumentCSP(t *testing.T) {
+	cfg := adminTestConfig(t)
+	ts, _ := newAdminTestServer(t, cfg)
+	res, err := http.Get(ts.URL + "/static/passkeys.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if res.StatusCode != 200 || res.Header.Get("Content-Security-Policy") != "" {
+		t.Fatalf("static asset status=%d csp=%q", res.StatusCode, res.Header.Get("Content-Security-Policy"))
+	}
+}
+
 func TestAdminCIDRAllowlist(t *testing.T) {
 	cfg := adminTestConfig(t)
 	cfg.AdminAllowedCIDRs = []netip.Prefix{netip.MustParsePrefix("192.0.2.0/24")}
