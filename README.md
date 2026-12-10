@@ -540,11 +540,13 @@ Points to get right:
 - Hook creates a normal server-side session on the first trusted request. The
   UI hides **sign out** because signing out of hook would not end the OneGate
   session.
-- Trusted sessions use a CSRF-protected POST long-poll for live notifications
-  instead of `EventSource`. Some SSO proxies reject same-origin GET requests
-  that have no `Origin` header (they see `Origin: null`), which breaks SSE;
-  the POST poll avoids that. Normal password sessions still use SSE, with an
-  automatic polling fallback if EventSource fails.
+- Trusted sessions use CSRF-protected short POST polling for live
+  notifications instead of `EventSource`. Some SSO proxies reject same-origin
+  GET requests that have no `Origin` header (they see `Origin: null`), which
+  breaks SSE; the POST poll avoids that. It must return immediately because
+  such proxies can process requests per resource serially, so a long-held
+  connection would delay every page load. Normal password sessions still use
+  SSE, with an automatic polling fallback if EventSource fails.
 - Header names must start with `X-`; the user and secret header names must
   differ.
 - If the secret is wrong or the user is not listed, hook returns `403`; it does

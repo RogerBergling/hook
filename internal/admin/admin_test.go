@@ -577,54 +577,52 @@ func TestAdminEventsPoll(t *testing.T) {
 	login(t, client, ts.URL)
 	csrf := csrfFromDashboard(t, client, ts.URL)
 
-	type result struct {
-		status int
-		body   []byte
-		err    error
-	}
-	done := make(chan result, 1)
-	go func() {
-		req, err := http.NewRequest("POST", ts.URL+"/events/poll", nil)
+	poll := func(query string) (*http.Response, []byte) {
+		t.Helper()
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		req, err := http.NewRequestWithContext(ctx, "POST", ts.URL+"/events/poll"+query, nil)
 		if err != nil {
-			done <- result{err: err}
-			return
+			t.Fatal(err)
 		}
 		req.Header.Set("X-Hook-CSRF", csrf)
 		res, err := client.Do(req)
 		if err != nil {
-			done <- result{err: err}
-			return
+			t.Fatal(err)
 		}
 		body, err := io.ReadAll(res.Body)
 		res.Body.Close()
-		done <- result{status: res.StatusCode, body: body, err: err}
-	}()
-
-	deadline := time.NewTimer(2 * time.Second)
-	defer deadline.Stop()
-	ticker := time.NewTicker(50 * time.Millisecond)
-	defer ticker.Stop()
-	for {
-		select {
-		case got := <-done:
-			if got.err != nil {
-				t.Fatal(got.err)
-			}
-			if got.status != http.StatusOK || !strings.Contains(string(got.body), `"id":42`) {
-				t.Fatalf("event poll status=%d body=%s", got.status, got.body)
-			}
-			return
-		case <-ticker.C:
-			srv.hub.Publish(events.Event{
-				Type:     "request",
-				ID:       42,
-				ClientIP: "198.51.100.1",
-				Method:   "GET",
-				Path:     "/poll",
-			})
-		case <-deadline.C:
-			t.Fatal("event poll did not return")
+		if err != nil {
+			t.Fatal(err)
 		}
+		return res, body
+	}
+
+	srv.hub.Publish(events.Event{
+		Type:     "request",
+		ID:       42,
+		ClientIP: "198.51.100.1",
+		Method:   "GET",
+		Path:     "/poll",
+	})
+
+	// The first poll only establishes a cursor; it must not replay old events.
+	res, body := poll("")
+	if res.StatusCode != http.StatusNoContent || res.Header.Get("X-Hook-Event-ID") != "42" || len(body) != 0 {
+		t.Fatalf("baseline poll status=%d cursor=%q body=%s", res.StatusCode, res.Header.Get("X-Hook-Event-ID"), body)
+	}
+
+	res, body = poll("?after=0")
+	if res.StatusCode != http.StatusOK || !strings.Contains(string(body), `"id":42`) {
+		t.Fatalf("event poll status=%d body=%s", res.StatusCode, body)
+	}
+	if res.Header.Get("X-Hook-Event-ID") != "42" {
+		t.Fatalf("event poll cursor=%q", res.Header.Get("X-Hook-Event-ID"))
+	}
+
+	res, body = poll("?after=42")
+	if res.StatusCode != http.StatusNoContent || len(body) != 0 {
+		t.Fatalf("caught-up poll status=%d body=%s", res.StatusCode, body)
 	}
 }
 

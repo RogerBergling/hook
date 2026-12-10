@@ -152,34 +152,54 @@ var csrfToken = csrfMeta ? csrfMeta.getAttribute("content") : "";
 var liveMode = document.body ? document.body.getAttribute("data-live-mode") : "";
 var liveStarted = false;
 
-// POST long-poll fallback for proxies that reject the EventSource GET. The
-// browser sends an Origin header on POST, so a same-origin proxy rule can
-// allow it even when it treats an Origin-less GET as null.
+// Short POST polling fallback for proxies that reject the EventSource GET.
+// The browser sends an Origin header on POST, so a same-origin proxy rule can
+// allow it even when it treats an Origin-less GET as null. Each poll returns
+// immediately: some proxies serialize requests per resource, so holding a
+// long-poll open would delay every page load.
 function startLivePolling() {
   if (liveStarted || !csrfToken || !window.fetch) return;
   liveStarted = true;
   if (liveLabel) liveLabel.textContent = "live";
+  var after = null;
+  var timer = null;
+
+  function schedule(delay) {
+    if (timer) window.clearTimeout(timer);
+    timer = window.setTimeout(poll, delay);
+  }
+
   function poll() {
-    fetch("/events/poll", {
+    var url = "/events/poll";
+    if (after !== null) url += "?after=" + encodeURIComponent(after);
+    fetch(url, {
       method: "POST",
       headers: { "X-Hook-CSRF": csrfToken, "Accept": "application/json" },
       credentials: "same-origin",
       cache: "no-store"
     }).then(function (res) {
+      var cursor = res.headers.get("X-Hook-Event-ID");
+      if (after === null) {
+        after = cursor || "0";
+      } else if (cursor) {
+        after = cursor;
+      }
       if (res.status === 204) {
-        poll();
+        schedule(3000);
         return;
       }
       if (!res.ok) throw new Error("live poll failed");
       return res.json().then(function (ev) {
         showToast(ev);
-        poll();
+        if (ev.id !== undefined && ev.id !== null) after = String(ev.id);
+        schedule(1000);
       });
     }).catch(function () {
       if (liveLabel) liveLabel.textContent = "reconnecting";
-      window.setTimeout(poll, 5000);
+      schedule(5000);
     });
   }
+
   poll();
 }
 

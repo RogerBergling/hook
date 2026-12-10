@@ -24,8 +24,10 @@ type Event struct {
 
 // Hub fans events out to subscribers.
 type Hub struct {
-	mu      sync.Mutex
-	clients map[chan Event]struct{}
+	mu        sync.Mutex
+	clients   map[chan Event]struct{}
+	latest    Event
+	hasLatest bool
 }
 
 // NewHub creates an empty hub.
@@ -37,12 +39,22 @@ func NewHub() *Hub {
 func (h *Hub) Publish(ev Event) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	h.latest = ev
+	h.hasLatest = true
 	for ch := range h.clients {
 		select {
 		case ch <- ev:
 		default:
 		}
 	}
+}
+
+// Latest returns the most recently published event. It lets short-polling
+// clients catch up without keeping a proxy connection open.
+func (h *Hub) Latest() (Event, bool) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.latest, h.hasLatest
 }
 
 // Subscribe returns a channel and a cancel function. The caller must call
