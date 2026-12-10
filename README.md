@@ -13,6 +13,10 @@ and purge what was captured.
 > TLS in front of it, keep the admin listener private, and purge test data when
 > you are done.
 
+<img src="docs/hook.svg" alt="hook icon" width="96" height="96">
+
+[![blog.bergling.net](https://img.shields.io/badge/blog-blog.bergling.net-21759b?logo=wordpress&logoColor=white)](https://blog.bergling.net)
+
 ## What it does
 
 - Accepts **any method** (`GET`, `POST`, `PUT`, `PATCH`, `DELETE`, `OPTIONS`,
