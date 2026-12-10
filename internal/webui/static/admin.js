@@ -147,8 +147,47 @@ function showToast(ev) {
   toastTimer = window.setTimeout(function () { toast.hidden = true; }, 8000);
 }
 
-if (window.EventSource) {
+var csrfMeta = document.querySelector('meta[name="csrf-token"]');
+var csrfToken = csrfMeta ? csrfMeta.getAttribute("content") : "";
+var liveMode = document.body ? document.body.getAttribute("data-live-mode") : "";
+var liveStarted = false;
+
+// POST long-poll fallback for proxies that reject the EventSource GET. The
+// browser sends an Origin header on POST, so a same-origin proxy rule can
+// allow it even when it treats an Origin-less GET as null.
+function startLivePolling() {
+  if (liveStarted || !csrfToken || !window.fetch) return;
+  liveStarted = true;
+  if (liveLabel) liveLabel.textContent = "live";
+  function poll() {
+    fetch("/events/poll", {
+      method: "POST",
+      headers: { "X-Hook-CSRF": csrfToken, "Accept": "application/json" },
+      credentials: "same-origin",
+      cache: "no-store"
+    }).then(function (res) {
+      if (res.status === 204) {
+        poll();
+        return;
+      }
+      if (!res.ok) throw new Error("live poll failed");
+      return res.json().then(function (ev) {
+        showToast(ev);
+        poll();
+      });
+    }).catch(function () {
+      if (liveLabel) liveLabel.textContent = "reconnecting";
+      window.setTimeout(poll, 5000);
+    });
+  }
+  poll();
+}
+
+if (liveMode === "poll") {
+  startLivePolling();
+} else if (window.EventSource) {
   var source = new EventSource("/events");
+  var liveFailures = 0;
   source.addEventListener("open", function () {
     if (liveLabel) liveLabel.textContent = "live";
   });
@@ -160,6 +199,12 @@ if (window.EventSource) {
     }
   });
   source.addEventListener("error", function () {
+    liveFailures++;
+    if (liveFailures >= 2) {
+      source.close();
+      startLivePolling();
+      return;
+    }
     if (liveLabel) liveLabel.textContent = "reconnecting";
   });
 }

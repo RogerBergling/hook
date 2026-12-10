@@ -138,6 +138,10 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("POST /passkeys/register/finish", s.finishPasskeyRegistration)
 	s.mux.HandleFunc("GET /export", s.export)
 	s.mux.HandleFunc("GET /events", s.events)
+	// POST long-poll for proxies that reject same-origin GET requests without
+	// an Origin header. Browsers always send Origin on cross-origin-capable
+	// POSTs, so this works where EventSource is blocked by the proxy.
+	s.mux.HandleFunc("POST /events/poll", s.eventsPoll)
 	s.mux.HandleFunc("GET /metrics", s.metrics)
 	s.mux.HandleFunc("GET /healthz", s.health)
 	s.mux.HandleFunc("GET /readyz", s.health)
@@ -488,6 +492,33 @@ func (s *Server) events(w http.ResponseWriter, r *http.Request) {
 		case <-keepalive.C:
 			fmt.Fprint(w, ": keepalive\n\n")
 			flusher.Flush()
+		}
+	}
+}
+
+// eventsPoll waits for one live event and returns it as JSON. It exists as a
+// fallback for reverse proxies that reject the EventSource GET because the
+// browser does not attach an Origin header to it.
+func (s *Server) eventsPoll(w http.ResponseWriter, r *http.Request) {
+	ch, cancel := s.hub.Subscribe()
+	defer cancel()
+
+	timer := time.NewTimer(20 * time.Second)
+	defer timer.Stop()
+	select {
+	case <-r.Context().Done():
+		return
+	case <-timer.C:
+		w.WriteHeader(http.StatusNoContent)
+	case ev, ok := <-ch:
+		if !ok {
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		w.Header().Set("Cache-Control", "no-store")
+		if err := json.NewEncoder(w).Encode(ev); err != nil {
+			s.log.Debug("write event poll", "err", err)
 		}
 	}
 }

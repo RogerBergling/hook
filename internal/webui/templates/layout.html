@@ -10,7 +10,7 @@
   <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/static/admin.css">
 </head>
-<body data-page="{{.Active}}">
+<body data-page="{{.Active}}" data-live-mode="{{if .TrustedProxy}}poll{{else}}sse{{end}}">
   <a class="skip" href="#content">Skip to content</a>
   <div class="shell">
     <aside class="sidebar">

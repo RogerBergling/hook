@@ -50,6 +50,12 @@ func adminTestConfig(t *testing.T) config.Config {
 
 func newAdminTestServer(t *testing.T, cfg config.Config) (*httptest.Server, *store.Store) {
 	t.Helper()
+	ts, st, _ := newAdminTestServerWithApp(t, cfg)
+	return ts, st
+}
+
+func newAdminTestServerWithApp(t *testing.T, cfg config.Config) (*httptest.Server, *store.Store, *Server) {
+	t.Helper()
 	st, err := store.Open(cfg.DBPath, cfg.SessionGap)
 	if err != nil {
 		t.Fatal(err)
@@ -66,7 +72,7 @@ func newAdminTestServer(t *testing.T, cfg config.Config) (*httptest.Server, *sto
 	}
 	ts := httptest.NewServer(srv.Handler())
 	t.Cleanup(ts.Close)
-	return ts, st
+	return ts, st, srv
 }
 
 func insertAdminTestRequest(t *testing.T, st *store.Store, body string) *model.Request {
@@ -561,5 +567,79 @@ func TestTrustedProxyDoesNotReuseDifferentPasswordSession(t *testing.T) {
 	res.Body.Close()
 	if res.StatusCode != 200 || !strings.Contains(string(body), "roger@bergling.net") {
 		t.Fatalf("trusted identity not applied: status=%d", res.StatusCode)
+	}
+}
+
+func TestAdminEventsPoll(t *testing.T) {
+	cfg := adminTestConfig(t)
+	ts, _, srv := newAdminTestServerWithApp(t, cfg)
+	client := newClient()
+	login(t, client, ts.URL)
+	csrf := csrfFromDashboard(t, client, ts.URL)
+
+	type result struct {
+		status int
+		body   []byte
+		err    error
+	}
+	done := make(chan result, 1)
+	go func() {
+		req, err := http.NewRequest("POST", ts.URL+"/events/poll", nil)
+		if err != nil {
+			done <- result{err: err}
+			return
+		}
+		req.Header.Set("X-Hook-CSRF", csrf)
+		res, err := client.Do(req)
+		if err != nil {
+			done <- result{err: err}
+			return
+		}
+		body, err := io.ReadAll(res.Body)
+		res.Body.Close()
+		done <- result{status: res.StatusCode, body: body, err: err}
+	}()
+
+	deadline := time.NewTimer(2 * time.Second)
+	defer deadline.Stop()
+	ticker := time.NewTicker(50 * time.Millisecond)
+	defer ticker.Stop()
+	for {
+		select {
+		case got := <-done:
+			if got.err != nil {
+				t.Fatal(got.err)
+			}
+			if got.status != http.StatusOK || !strings.Contains(string(got.body), `"id":42`) {
+				t.Fatalf("event poll status=%d body=%s", got.status, got.body)
+			}
+			return
+		case <-ticker.C:
+			srv.hub.Publish(events.Event{
+				Type:     "request",
+				ID:       42,
+				ClientIP: "198.51.100.1",
+				Method:   "GET",
+				Path:     "/poll",
+			})
+		case <-deadline.C:
+			t.Fatal("event poll did not return")
+		}
+	}
+}
+
+func TestAdminEventsPollRequiresCSRF(t *testing.T) {
+	cfg := adminTestConfig(t)
+	ts, _ := newAdminTestServer(t, cfg)
+	client := newClient()
+	login(t, client, ts.URL)
+
+	res, err := client.Post(ts.URL+"/events/poll", "application/json", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if res.StatusCode != http.StatusForbidden {
+		t.Fatalf("event poll without CSRF status=%d", res.StatusCode)
 	}
 }
