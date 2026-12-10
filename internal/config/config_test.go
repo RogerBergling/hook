@@ -161,3 +161,38 @@ func TestLoadClientAuditRawCookies(t *testing.T) {
 		t.Fatalf("expected raw cookie setting")
 	}
 }
+
+func TestLoadTrustedProxy(t *testing.T) {
+	t.Setenv("ADMIN_PASSWORD", "a-long-test-password")
+	t.Setenv("ADMIN_PASSWORD_FILE", "")
+	t.Setenv("CAPTURE_ADDR", "127.0.0.1:18081")
+	t.Setenv("ADMIN_ADDR", "127.0.0.1:19091")
+	t.Setenv("DB_PATH", t.TempDir()+"/hook.db")
+	t.Setenv("ADMIN_TRUSTED_HEADER", "X-OneGate-User")
+	t.Setenv("ADMIN_TRUSTED_USERS", "roger@bergling.net")
+	t.Setenv("ADMIN_TRUSTED_SECRET_HEADER", "X-Hook-Proxy-Secret")
+	t.Setenv("ADMIN_TRUSTED_SECRET", "trusted-proxy-secret-123456789")
+	t.Setenv("ADMIN_TRUSTED_CIDRS", "192.168.4.10/32")
+	cfg, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.AdminTrustedHeader != "X-OneGate-User" || len(cfg.AdminTrustedUsers) != 1 || len(cfg.AdminTrustedCIDRs) != 1 {
+		t.Fatalf("unexpected trusted proxy config: %+v", cfg)
+	}
+}
+
+func TestLoadTrustedProxyRequiresSecret(t *testing.T) {
+	t.Setenv("ADMIN_PASSWORD", "a-long-test-password")
+	t.Setenv("ADMIN_PASSWORD_FILE", "")
+	t.Setenv("CAPTURE_ADDR", "127.0.0.1:18081")
+	t.Setenv("ADMIN_ADDR", "127.0.0.1:19091")
+	t.Setenv("DB_PATH", t.TempDir()+"/hook.db")
+	t.Setenv("ADMIN_TRUSTED_HEADER", "X-OneGate-User")
+	t.Setenv("ADMIN_TRUSTED_USERS", "roger@bergling.net")
+	t.Setenv("ADMIN_TRUSTED_SECRET", "")
+	t.Setenv("ADMIN_TRUSTED_CIDRS", "192.168.4.10/32")
+	if _, err := Load(); err == nil || !strings.Contains(err.Error(), "ADMIN_TRUSTED_SECRET") {
+		t.Fatalf("expected trusted secret error, got %v", err)
+	}
+}

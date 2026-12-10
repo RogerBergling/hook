@@ -23,61 +23,66 @@ type Config struct {
 	AdminAddr   string
 	DBPath      string
 
-	AdminUser             string
-	AdminPassword         string
-	AdminAPIToken         string
-	AdminAllowedCIDRs     []netip.Prefix
-	ExcludeCIDRs          []netip.Prefix
-	AdminSessionTTL       time.Duration
-	AdminCookieSecure     string
-	SMTPEnabled           bool
-	SMTPHost              string
-	SMTPPort              int
-	SMTPFrom              string
-	SMTPTo                []string
-	SMTPHelo              string
-	SMTPUsername          string
-	SMTPPassword          string
-	SMTPTLS               string
-	SMTPTLSInsecure       bool
-	SMTPTimeout           time.Duration
-	SMTPSubjectPrefix     string
-	SMTPAdminURL          string
-	SMTPIncludeHeaders    bool
-	SMTPIncludeBody       bool
-	SMTPQueueSize         int
-	LoginMaxFailures      int
-	LoginWindow           time.Duration
-	WebAuthnRPID          string
-	WebAuthnRPName        string
-	WebAuthnOrigins       []string
-	TrustProxy            bool
-	TrustedProxyCIDRs     []netip.Prefix
-	PublicBaseURL         string
-	MaxBodyBytes          int64
-	MaxHeaderBytes        int
-	PreviewBytes          int64
-	SearchIndexBytes      int
-	CaptureStatus         int
-	CaptureBody           string
-	CaptureContentType    string
-	CaptureLocation       string
-	CaptureOptions        int
-	AllowOverride         bool
-	ClientAuditRawCookies bool
-	CORSAllowOrigin       string
-	RetentionDays         int
-	MaxDBBytes            int64
-	RetentionInterval     time.Duration
-	SessionGap            time.Duration
-	ReadHeaderTimeout     time.Duration
-	ReadTimeout           time.Duration
-	WriteTimeout          time.Duration
-	IdleTimeout           time.Duration
-	ShutdownTimeout       time.Duration
-	LogLevel              slog.Level
-	MaxAdminBodyBytes     int64
-	TrustedProxyHeaders   bool
+	AdminUser                string
+	AdminPassword            string
+	AdminAPIToken            string
+	AdminAllowedCIDRs        []netip.Prefix
+	AdminTrustedHeader       string
+	AdminTrustedUsers        []string
+	AdminTrustedSecretHeader string
+	AdminTrustedSecret       string
+	AdminTrustedCIDRs        []netip.Prefix
+	ExcludeCIDRs             []netip.Prefix
+	AdminSessionTTL          time.Duration
+	AdminCookieSecure        string
+	SMTPEnabled              bool
+	SMTPHost                 string
+	SMTPPort                 int
+	SMTPFrom                 string
+	SMTPTo                   []string
+	SMTPHelo                 string
+	SMTPUsername             string
+	SMTPPassword             string
+	SMTPTLS                  string
+	SMTPTLSInsecure          bool
+	SMTPTimeout              time.Duration
+	SMTPSubjectPrefix        string
+	SMTPAdminURL             string
+	SMTPIncludeHeaders       bool
+	SMTPIncludeBody          bool
+	SMTPQueueSize            int
+	LoginMaxFailures         int
+	LoginWindow              time.Duration
+	WebAuthnRPID             string
+	WebAuthnRPName           string
+	WebAuthnOrigins          []string
+	TrustProxy               bool
+	TrustedProxyCIDRs        []netip.Prefix
+	PublicBaseURL            string
+	MaxBodyBytes             int64
+	MaxHeaderBytes           int
+	PreviewBytes             int64
+	SearchIndexBytes         int
+	CaptureStatus            int
+	CaptureBody              string
+	CaptureContentType       string
+	CaptureLocation          string
+	CaptureOptions           int
+	AllowOverride            bool
+	ClientAuditRawCookies    bool
+	CORSAllowOrigin          string
+	RetentionDays            int
+	MaxDBBytes               int64
+	RetentionInterval        time.Duration
+	SessionGap               time.Duration
+	ReadHeaderTimeout        time.Duration
+	ReadTimeout              time.Duration
+	WriteTimeout             time.Duration
+	IdleTimeout              time.Duration
+	ShutdownTimeout          time.Duration
+	LogLevel                 slog.Level
+	MaxAdminBodyBytes        int64
+	TrustedProxyHeaders      bool
 }
 
 // Load reads configuration from the process environment and validates it.
@@ -91,60 +96,64 @@ func Load() (cfg Config, err error) {
 		}
 	}()
 	cfg = Config{
-		CaptureAddr:           env("CAPTURE_ADDR", ":8080"),
-		AdminAddr:             env("ADMIN_ADDR", ":9090"),
-		DBPath:                env("DB_PATH", "./data/hook.db"),
-		AdminUser:             env("ADMIN_USER", "admin"),
-		AdminAPIToken:         env("ADMIN_API_TOKEN", ""),
-		ExcludeCIDRs:          mustCIDRs(env("EXCLUDE_IPS", "")),
-		AdminSessionTTL:       envDuration("ADMIN_SESSION_TTL", 12*time.Hour),
-		AdminCookieSecure:     strings.ToLower(env("ADMIN_COOKIE_SECURE", "auto")),
-		SMTPEnabled:           envBool("SMTP_ENABLED", false),
-		SMTPHost:              strings.TrimSpace(env("SMTP_HOST", "")),
-		SMTPPort:              envInt("SMTP_PORT", 25),
-		SMTPFrom:              strings.TrimSpace(env("SMTP_FROM", "")),
-		SMTPTo:                parseAddressList(env("SMTP_TO", "")),
-		SMTPHelo:              env("SMTP_HELO", "localhost"),
-		SMTPUsername:          env("SMTP_USERNAME", ""),
-		SMTPPassword:          env("SMTP_PASSWORD", ""),
-		SMTPTLS:               strings.ToLower(env("SMTP_TLS", "auto")),
-		SMTPTLSInsecure:       envBool("SMTP_TLS_INSECURE", false),
-		SMTPTimeout:           envDuration("SMTP_TIMEOUT", 10*time.Second),
-		SMTPSubjectPrefix:     env("SMTP_SUBJECT_PREFIX", "[hook]"),
-		SMTPAdminURL:          strings.TrimRight(env("SMTP_ADMIN_URL", ""), "/"),
-		SMTPIncludeHeaders:    envBool("SMTP_INCLUDE_HEADERS", false),
-		SMTPIncludeBody:       envBool("SMTP_INCLUDE_BODY", false),
-		SMTPQueueSize:         envInt("SMTP_QUEUE_SIZE", 100),
-		LoginMaxFailures:      envInt("ADMIN_LOGIN_MAX_FAILURES", 10),
-		LoginWindow:           envDuration("ADMIN_LOGIN_WINDOW", 15*time.Minute),
-		WebAuthnRPID:          strings.TrimSpace(env("WEBAUTHN_RPID", "")),
-		WebAuthnRPName:        env("WEBAUTHN_RP_NAME", "hook admin"),
-		WebAuthnOrigins:       splitCSV(env("WEBAUTHN_ORIGINS", "")),
-		TrustProxy:            envBool("TRUST_PROXY", false),
-		PublicBaseURL:         strings.TrimRight(env("PUBLIC_BASE_URL", ""), "/"),
-		MaxBodyBytes:          envBytes("MAX_BODY_BYTES", 10<<20),
-		MaxHeaderBytes:        envInt("MAX_HEADER_BYTES", 1<<20),
-		PreviewBytes:          envBytes("PREVIEW_BYTES", 256<<10),
-		SearchIndexBytes:      envInt("SEARCH_INDEX_BYTES", 32<<10),
-		CaptureStatus:         envInt("CAPTURE_STATUS", 200),
-		CaptureBody:           env("CAPTURE_BODY", "ok\n"),
-		CaptureContentType:    env("CAPTURE_CONTENT_TYPE", "text/plain; charset=utf-8"),
-		CaptureLocation:       env("CAPTURE_LOCATION", ""),
-		CaptureOptions:        envInt("CAPTURE_OPTIONS_STATUS", 204),
-		AllowOverride:         envBool("ALLOW_RESPONSE_OVERRIDES", false),
-		ClientAuditRawCookies: envBool("CLIENT_AUDIT_INCLUDE_RAW_COOKIES", false),
-		CORSAllowOrigin:       env("CORS_ALLOW_ORIGIN", "*"),
-		RetentionDays:         envInt("RETENTION_DAYS", 30),
-		MaxDBBytes:            envBytes("MAX_DB_MB", 5120) * 1024 * 1024,
-		RetentionInterval:     envDuration("RETENTION_INTERVAL", 10*time.Minute),
-		SessionGap:            envDuration("SESSION_GAP", 30*time.Minute),
-		ReadHeaderTimeout:     envDuration("READ_HEADER_TIMEOUT", 10*time.Second),
-		ReadTimeout:           envDuration("READ_TIMEOUT", 60*time.Second),
-		WriteTimeout:          envDuration("WRITE_TIMEOUT", 60*time.Second),
-		IdleTimeout:           envDuration("IDLE_TIMEOUT", 120*time.Second),
-		ShutdownTimeout:       envDuration("SHUTDOWN_TIMEOUT", 15*time.Second),
-		LogLevel:              envLogLevel("LOG_LEVEL", slog.LevelInfo),
-		MaxAdminBodyBytes:     envBytes("MAX_ADMIN_BODY_BYTES", 1<<20),
+		CaptureAddr:              env("CAPTURE_ADDR", ":8080"),
+		AdminAddr:                env("ADMIN_ADDR", ":9090"),
+		DBPath:                   env("DB_PATH", "./data/hook.db"),
+		AdminUser:                env("ADMIN_USER", "admin"),
+		AdminAPIToken:            env("ADMIN_API_TOKEN", ""),
+		AdminTrustedHeader:       strings.TrimSpace(env("ADMIN_TRUSTED_HEADER", "")),
+		AdminTrustedUsers:        splitCSV(env("ADMIN_TRUSTED_USERS", "")),
+		AdminTrustedSecretHeader: strings.TrimSpace(env("ADMIN_TRUSTED_SECRET_HEADER", "X-Hook-Proxy-Secret")),
+		AdminTrustedSecret:       env("ADMIN_TRUSTED_SECRET", ""),
+		ExcludeCIDRs:             mustCIDRs(env("EXCLUDE_IPS", "")),
+		AdminSessionTTL:          envDuration("ADMIN_SESSION_TTL", 12*time.Hour),
+		AdminCookieSecure:        strings.ToLower(env("ADMIN_COOKIE_SECURE", "auto")),
+		SMTPEnabled:              envBool("SMTP_ENABLED", false),
+		SMTPHost:                 strings.TrimSpace(env("SMTP_HOST", "")),
+		SMTPPort:                 envInt("SMTP_PORT", 25),
+		SMTPFrom:                 strings.TrimSpace(env("SMTP_FROM", "")),
+		SMTPTo:                   parseAddressList(env("SMTP_TO", "")),
+		SMTPHelo:                 env("SMTP_HELO", "localhost"),
+		SMTPUsername:             env("SMTP_USERNAME", ""),
+		SMTPPassword:             env("SMTP_PASSWORD", ""),
+		SMTPTLS:                  strings.ToLower(env("SMTP_TLS", "auto")),
+		SMTPTLSInsecure:          envBool("SMTP_TLS_INSECURE", false),
+		SMTPTimeout:              envDuration("SMTP_TIMEOUT", 10*time.Second),
+		SMTPSubjectPrefix:        env("SMTP_SUBJECT_PREFIX", "[hook]"),
+		SMTPAdminURL:             strings.TrimRight(env("SMTP_ADMIN_URL", ""), "/"),
+		SMTPIncludeHeaders:       envBool("SMTP_INCLUDE_HEADERS", false),
+		SMTPIncludeBody:          envBool("SMTP_INCLUDE_BODY", false),
+		SMTPQueueSize:            envInt("SMTP_QUEUE_SIZE", 100),
+		LoginMaxFailures:         envInt("ADMIN_LOGIN_MAX_FAILURES", 10),
+		LoginWindow:              envDuration("ADMIN_LOGIN_WINDOW", 15*time.Minute),
+		WebAuthnRPID:             strings.TrimSpace(env("WEBAUTHN_RPID", "")),
+		WebAuthnRPName:           env("WEBAUTHN_RP_NAME", "hook admin"),
+		WebAuthnOrigins:          splitCSV(env("WEBAUTHN_ORIGINS", "")),
+		TrustProxy:               envBool("TRUST_PROXY", false),
+		PublicBaseURL:            strings.TrimRight(env("PUBLIC_BASE_URL", ""), "/"),
+		MaxBodyBytes:             envBytes("MAX_BODY_BYTES", 10<<20),
+		MaxHeaderBytes:           envInt("MAX_HEADER_BYTES", 1<<20),
+		PreviewBytes:             envBytes("PREVIEW_BYTES", 256<<10),
+		SearchIndexBytes:         envInt("SEARCH_INDEX_BYTES", 32<<10),
+		CaptureStatus:            envInt("CAPTURE_STATUS", 200),
+		CaptureBody:              env("CAPTURE_BODY", "ok\n"),
+		CaptureContentType:       env("CAPTURE_CONTENT_TYPE", "text/plain; charset=utf-8"),
+		CaptureLocation:          env("CAPTURE_LOCATION", ""),
+		CaptureOptions:           envInt("CAPTURE_OPTIONS_STATUS", 204),
+		AllowOverride:            envBool("ALLOW_RESPONSE_OVERRIDES", false),
+		ClientAuditRawCookies:    envBool("CLIENT_AUDIT_INCLUDE_RAW_COOKIES", false),
+		CORSAllowOrigin:          env("CORS_ALLOW_ORIGIN", "*"),
+		RetentionDays:            envInt("RETENTION_DAYS", 30),
+		MaxDBBytes:               envBytes("MAX_DB_MB", 5120) * 1024 * 1024,
+		RetentionInterval:        envDuration("RETENTION_INTERVAL", 10*time.Minute),
+		SessionGap:               envDuration("SESSION_GAP", 30*time.Minute),
+		ReadHeaderTimeout:        envDuration("READ_HEADER_TIMEOUT", 10*time.Second),
+		ReadTimeout:              envDuration("READ_TIMEOUT", 60*time.Second),
+		WriteTimeout:             envDuration("WRITE_TIMEOUT", 60*time.Second),
+		IdleTimeout:              envDuration("IDLE_TIMEOUT", 120*time.Second),
+		ShutdownTimeout:          envDuration("SHUTDOWN_TIMEOUT", 15*time.Second),
+		LogLevel:                 envLogLevel("LOG_LEVEL", slog.LevelInfo),
+		MaxAdminBodyBytes:        envBytes("MAX_ADMIN_BODY_BYTES", 1<<20),
 	}
 	cfg.TrustedProxyHeaders = cfg.TrustProxy
 
@@ -162,6 +171,12 @@ func Load() (cfg Config, err error) {
 		return Config{}, fmt.Errorf("ADMIN_ALLOWED_CIDRS: %w", err)
 	}
 	cfg.AdminAllowedCIDRs = allowed
+
+	trustedAdmin, err := parseCIDRs(env("ADMIN_TRUSTED_CIDRS", ""))
+	if err != nil {
+		return Config{}, fmt.Errorf("ADMIN_TRUSTED_CIDRS: %w", err)
+	}
+	cfg.AdminTrustedCIDRs = trustedAdmin
 
 	trusted, err := parseCIDRs(env("TRUSTED_PROXY_CIDRS", defaultAllowedCIDRs))
 	if err != nil {
@@ -242,6 +257,26 @@ func (c Config) validate() error {
 	}
 	if c.AdminAPIToken != "" && len(c.AdminAPIToken) < 24 {
 		return fmt.Errorf("ADMIN_API_TOKEN must be at least 24 characters when set")
+	}
+	if c.AdminTrustedHeader != "" {
+		if !strings.HasPrefix(strings.ToLower(c.AdminTrustedHeader), "x-") {
+			return fmt.Errorf("ADMIN_TRUSTED_HEADER must start with X-")
+		}
+		if !strings.HasPrefix(strings.ToLower(c.AdminTrustedSecretHeader), "x-") {
+			return fmt.Errorf("ADMIN_TRUSTED_SECRET_HEADER must start with X-")
+		}
+		if strings.EqualFold(c.AdminTrustedHeader, c.AdminTrustedSecretHeader) {
+			return fmt.Errorf("ADMIN_TRUSTED_HEADER and ADMIN_TRUSTED_SECRET_HEADER must differ")
+		}
+		if len(c.AdminTrustedUsers) == 0 {
+			return fmt.Errorf("ADMIN_TRUSTED_USERS is required when ADMIN_TRUSTED_HEADER is set")
+		}
+		if len(c.AdminTrustedSecret) < 24 {
+			return fmt.Errorf("ADMIN_TRUSTED_SECRET must be at least 24 characters when trusted proxy auth is enabled")
+		}
+		if len(c.AdminTrustedCIDRs) == 0 {
+			return fmt.Errorf("ADMIN_TRUSTED_CIDRS is required when ADMIN_TRUSTED_HEADER is set")
+		}
 	}
 	if c.AdminSessionTTL < 5*time.Minute {
 		return fmt.Errorf("ADMIN_SESSION_TTL must be at least 5m")
@@ -365,6 +400,8 @@ func (c Config) LogSummary() []any {
 		"db_path", c.DBPath,
 		"admin_user", c.AdminUser,
 		"admin_cidrs", prefixStrings(c.AdminAllowedCIDRs),
+		"admin_trusted_header", c.AdminTrustedHeader,
+		"admin_trusted_cidrs", prefixStrings(c.AdminTrustedCIDRs),
 		"exclude_ips", prefixStrings(c.ExcludeCIDRs),
 		"admin_session_ttl", c.AdminSessionTTL.String(),
 		"admin_cookie_secure", c.AdminCookieSecure,

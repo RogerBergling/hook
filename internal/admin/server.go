@@ -23,6 +23,7 @@ import (
 	"github.com/RogerBergling/hook/internal/config"
 	"github.com/RogerBergling/hook/internal/events"
 	"github.com/RogerBergling/hook/internal/exclusions"
+	"github.com/RogerBergling/hook/internal/model"
 	"github.com/RogerBergling/hook/internal/store"
 	"github.com/RogerBergling/hook/internal/webui"
 	"github.com/go-webauthn/webauthn/webauthn"
@@ -146,14 +147,15 @@ func (s *Server) routes() {
 
 // Base contains fields shared by every admin page.
 type Base struct {
-	Title   string
-	Active  string
-	CSRF    string
-	User    string
-	Version string
-	Now     time.Time
-	Flash   string
-	Error   string
+	Title        string
+	Active       string
+	CSRF         string
+	User         string
+	TrustedProxy bool
+	Version      string
+	Now          time.Time
+	Flash        string
+	Error        string
 }
 
 func (s *Server) base(r *http.Request, title, active string) Base {
@@ -164,13 +166,14 @@ func (s *Server) base(r *http.Request, title, active string) Base {
 		csrf = session.CSRF
 	}
 	return Base{
-		Title:   title,
-		Active:  active,
-		CSRF:    csrf,
-		User:    user,
-		Version: s.version,
-		Now:     time.Now().UTC(),
-		Flash:   r.URL.Query().Get("flash"),
+		Title:        title,
+		Active:       active,
+		CSRF:         csrf,
+		User:         user,
+		TrustedProxy: trustedProxyFrom(r),
+		Version:      s.version,
+		Now:          time.Now().UTC(),
+		Flash:        r.URL.Query().Get("flash"),
 	}
 }
 
@@ -248,6 +251,53 @@ func (s *Server) authMiddleware(next http.Handler) http.Handler {
 		// Limit admin request bodies before any handler parses forms.
 		r.Body = http.MaxBytesReader(w, r.Body, s.cfg.MaxAdminBodyBytes)
 
+		// Static assets and health probes do not need a session. The login page
+		// is still checked below because trusted OneGate requests should skip
+		// it entirely.
+		if strings.HasPrefix(r.URL.Path, "/static/") || r.URL.Path == "/healthz" || r.URL.Path == "/readyz" {
+			next.ServeHTTP(w, r)
+			return
+		}
+		if s.publicAdminPath(r) && r.URL.Path != "/login" {
+			next.ServeHTTP(w, r)
+			return
+		}
+
+		// OneGate SSO/trusted-proxy authentication. Only requests from the
+		// configured OneGate CIDRs with both headers can enter here.
+		if user, applicable, err := s.trustedIdentity(r); applicable {
+			if err != nil {
+				s.log.Warn("trusted proxy authentication failed", "peer", peer, "err", err)
+				http.Error(w, "Forbidden", http.StatusForbidden)
+				return
+			}
+			session, lookupErr := s.lookupSession(r)
+			if lookupErr != nil || !strings.EqualFold(session.Username, user) {
+				// Do not reuse a session belonging to a different identity
+				// (for example a password session left in the same browser).
+				if lookupErr == nil {
+					_ = s.store.DeleteAdminSession(r.Context(), session.TokenHash)
+				}
+				session, err = s.createSession(w, r, user)
+				if err != nil {
+					s.log.Error("create trusted admin session", "err", err)
+					http.Error(w, "Could not create session", http.StatusInternalServerError)
+					return
+				}
+			}
+			r = withTrustedProxy(withSession(r, session))
+			if r.URL.Path == "/login" {
+				http.Redirect(w, r, "/", http.StatusSeeOther)
+				return
+			}
+			if !s.checkCSRF(w, r, session) {
+				return
+			}
+			s.adminHits.Add(1)
+			next.ServeHTTP(w, r)
+			return
+		}
+
 		if s.publicAdminPath(r) {
 			next.ServeHTTP(w, r)
 			return
@@ -271,23 +321,31 @@ func (s *Server) authMiddleware(next http.Handler) http.Handler {
 		if session != nil {
 			r = withSession(r, session)
 		}
-		if isMutating(r.Method) && method != "bearer" {
-			token := r.Header.Get("X-Hook-CSRF")
-			if token == "" {
-				if err := r.ParseForm(); err != nil {
-					s.renderError(w, r, http.StatusBadRequest, "Could not parse form.")
-					return
-				}
-				token = r.Form.Get("csrf")
-			}
-			if session == nil || !constantTimeEqual(token, session.CSRF) {
-				s.renderError(w, r, http.StatusForbidden, "Invalid or missing CSRF token. Reload the page and try again.")
-				return
-			}
+		if method != "bearer" && !s.checkCSRF(w, r, session) {
+			return
 		}
 		s.adminHits.Add(1)
 		next.ServeHTTP(w, r)
 	})
+}
+
+func (s *Server) checkCSRF(w http.ResponseWriter, r *http.Request, session *model.AdminSession) bool {
+	if !isMutating(r.Method) {
+		return true
+	}
+	token := r.Header.Get("X-Hook-CSRF")
+	if token == "" {
+		if err := r.ParseForm(); err != nil {
+			s.renderError(w, r, http.StatusBadRequest, "Could not parse form.")
+			return false
+		}
+		token = r.Form.Get("csrf")
+	}
+	if session == nil || !constantTimeEqual(token, session.CSRF) {
+		s.renderError(w, r, http.StatusForbidden, "Invalid or missing CSRF token. Reload the page and try again.")
+		return false
+	}
+	return true
 }
 
 func bearerAllowedPath(path string) bool {

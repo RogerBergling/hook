@@ -42,6 +42,11 @@ bug bounty or guaranteed response SLA. Reports will be reviewed as time allows.
 - Reverse-proxy header handling: forwarding headers are ignored unless the
   immediate peer is in `TRUSTED_PROXY_CIDRS`. The admin allowlist checks the
   socket peer only.
+- Trusted proxy SSO accepts an upstream identity only when the socket peer is
+  in `ADMIN_TRUSTED_CIDRS`, the shared secret matches in constant time, and the
+  user is listed in `ADMIN_TRUSTED_USERS`. The proxy must overwrite or strip
+  client-supplied identity/secret headers; otherwise the trust boundary is
+  broken. With no trusted headers present, the normal login flow applies.
 - Destructive actions require an authenticated session and its CSRF token.
   Bearer API tokens are accepted only for metrics/export/events and skip CSRF
   because browsers do not attach bearer tokens automatically.
@@ -53,6 +58,12 @@ bug bounty or guaranteed response SLA. Reports will be reviewed as time allows.
 - A compromised host, Docker daemon, reverse proxy, or database volume.
 - Exposure caused by publishing the admin port or putting it behind a public
   proxy without additional access control.
+- A trusted proxy that forwards client-supplied `ADMIN_TRUSTED_HEADER` or
+  `ADMIN_TRUSTED_SECRET_HEADER` values instead of replacing them. Hook cannot
+  distinguish a forged header from one added by the proxy; configure the proxy
+  to strip those headers from inbound requests.
+- SSO session lifetime at the proxy. Hook's own session expiry does not end the
+  OneGate login, and signing out of hook does not sign out of OneGate.
 - Data retention or leakage through **backups**.
 - Lack of automatic redaction for secrets in captured traffic.
 - No cross-site cookie harvesting. Browser same-origin policy and `HttpOnly`
@@ -83,6 +94,10 @@ bug bounty or guaranteed response SLA. Reports will be reviewed as time allows.
       removal, and keep the password fallback available.
 - [ ] Bind the admin port to loopback or a private interface. Use an SSH tunnel
       or VPN for access.
+- [ ] If enabling trusted proxy SSO, restrict `ADMIN_TRUSTED_CIDRS` to the
+      proxy address, use a random 32+ character `ADMIN_TRUSTED_SECRET`, list
+      only the required identities, and make the proxy overwrite both headers
+      on every request.
 - [ ] Terminate TLS at the reverse proxy, set `TRUST_PROXY=true` only when the
       proxy is trusted, and keep `ADMIN_COOKIE_SECURE=auto` (or `true`).
 - [ ] If enabling passkeys, set `WEBAUTHN_RPID` and `WEBAUTHN_ORIGINS` to the
@@ -112,6 +127,10 @@ bug bounty or guaranteed response SLA. Reports will be reviewed as time allows.
 | `ADMIN_COOKIE_SECURE` | auto | Secure cookie flag; auto uses TLS / trusted XFP. |
 | `ADMIN_LOGIN_MAX_FAILURES` | 10 | Failed attempts per socket peer. |
 | `ADMIN_ALLOWED_CIDRS` | loopback/private | Socket peer only. Empty = allow all. |
+| `ADMIN_TRUSTED_HEADER` | empty | Enables trusted proxy SSO when set. Must start with `X-`. |
+| `ADMIN_TRUSTED_USERS` | empty | Allowed identities from the trusted proxy. |
+| `ADMIN_TRUSTED_SECRET` | empty | Min 24 chars; required when trusted SSO is enabled. |
+| `ADMIN_TRUSTED_CIDRS` | empty | Proxy source addresses; required when trusted SSO is enabled. |
 | `WEBAUTHN_RPID` | empty | Bare hostname; empty disables passkeys. |
 | `WEBAUTHN_ORIGINS` | empty | Exact public HTTPS admin origins. |
 | `EXCLUDE_IPS` | empty | Env baseline; admin Exclusions adds more. Noise filter only. |

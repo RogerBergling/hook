@@ -27,6 +27,10 @@ services:
     # The admin listener now uses a web login (password + optional passkeys).
     # Keep it on loopback and terminate TLS at the reverse proxy. Passkeys
     # require WEBAUTHN_RPID/WEBAUTHN_ORIGINS to match the public HTTPS origin.
+    # To skip the hook login behind OneGate, set ADMIN_TRUSTED_* in .env and
+    # have OneGate send the user + shared-secret headers. Trusted headers are
+    # accepted only from ADMIN_TRUSTED_CIDRS; the source port mapping must be
+    # reachable from that proxy (use an internal Docker network if needed).
     ports:
       - "${CAPTURE_PORT:-8080}:8080"
       - "${ADMIN_BIND_IP:-127.0.0.1}:${ADMIN_PORT:-9090}:9090"

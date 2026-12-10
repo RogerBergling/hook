@@ -394,3 +394,172 @@ func TestExclusionsPage(t *testing.T) {
 		t.Fatalf("exclusion not deleted: %+v", entries)
 	}
 }
+
+func TestTrustedProxyAuth(t *testing.T) {
+	cfg := adminTestConfig(t)
+	cfg.AdminTrustedHeader = "X-OneGate-User"
+	cfg.AdminTrustedSecretHeader = "X-Hook-Proxy-Secret"
+	cfg.AdminTrustedSecret = "trusted-proxy-secret-123456789"
+	cfg.AdminTrustedUsers = []string{"roger@bergling.net"}
+	cfg.AdminTrustedCIDRs = []netip.Prefix{netip.MustParsePrefix("127.0.0.0/8")}
+	ts, _ := newAdminTestServer(t, cfg)
+	client := newClient()
+
+	req, _ := http.NewRequest("GET", ts.URL+"/", nil)
+	req.Header.Set("X-OneGate-User", "roger@bergling.net")
+	req.Header.Set("X-Hook-Proxy-Secret", "trusted-proxy-secret-123456789")
+	res, err := client.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := io.ReadAll(res.Body)
+	res.Body.Close()
+	if res.StatusCode != 200 || !strings.Contains(string(body), "Everything that hit the hole") {
+		t.Fatalf("trusted dashboard failed: status=%d", res.StatusCode)
+	}
+	if strings.Contains(string(body), "sign out") {
+		t.Fatalf("trusted dashboard should not offer hook sign out")
+	}
+	if len(client.Jar.Cookies(mustURL(t, ts.URL))) == 0 {
+		t.Fatalf("trusted auth did not create a session cookie")
+	}
+
+	req, _ = http.NewRequest("GET", ts.URL+"/sessions", nil)
+	req.Header.Set("X-OneGate-User", "roger@bergling.net")
+	req.Header.Set("X-Hook-Proxy-Secret", "trusted-proxy-secret-123456789")
+	res, err = client.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if res.StatusCode != 200 {
+		t.Fatalf("trusted sessions failed: status=%d", res.StatusCode)
+	}
+
+	req, _ = http.NewRequest("GET", ts.URL+"/login", nil)
+	req.Header.Set("X-OneGate-User", "roger@bergling.net")
+	req.Header.Set("X-Hook-Proxy-Secret", "trusted-proxy-secret-123456789")
+	res, err = client.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if res.StatusCode != http.StatusSeeOther || res.Header.Get("Location") != "/" {
+		t.Fatalf("trusted login should redirect: status=%d location=%q", res.StatusCode, res.Header.Get("Location"))
+	}
+
+	req, _ = http.NewRequest("GET", ts.URL+"/", nil)
+	req.Header.Set("X-OneGate-User", "roger@bergling.net")
+	req.Header.Set("X-Hook-Proxy-Secret", "wrong-secret")
+	res, err = client.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if res.StatusCode != http.StatusForbidden {
+		t.Fatalf("bad trusted secret status=%d", res.StatusCode)
+	}
+
+	req, _ = http.NewRequest("GET", ts.URL+"/", nil)
+	req.Header.Set("X-OneGate-User", "other@example.test")
+	req.Header.Set("X-Hook-Proxy-Secret", "trusted-proxy-secret-123456789")
+	res, err = client.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if res.StatusCode != http.StatusForbidden {
+		t.Fatalf("unlisted trusted user status=%d", res.StatusCode)
+	}
+}
+
+func mustURL(t *testing.T, raw string) *url.URL {
+	t.Helper()
+	u, err := url.Parse(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return u
+}
+
+func TestTrustedProxyWithoutHeadersUsesLogin(t *testing.T) {
+	cfg := adminTestConfig(t)
+	cfg.AdminTrustedHeader = "X-OneGate-User"
+	cfg.AdminTrustedSecretHeader = "X-Hook-Proxy-Secret"
+	cfg.AdminTrustedSecret = "trusted-proxy-secret-123456789"
+	cfg.AdminTrustedUsers = []string{"roger@bergling.net"}
+	cfg.AdminTrustedCIDRs = []netip.Prefix{netip.MustParsePrefix("127.0.0.0/8")}
+	ts, _ := newAdminTestServer(t, cfg)
+	client := newClient()
+	res, err := client.Get(ts.URL + "/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if res.StatusCode != http.StatusSeeOther || !strings.HasPrefix(res.Header.Get("Location"), "/login") {
+		t.Fatalf("fallback login status=%d location=%q", res.StatusCode, res.Header.Get("Location"))
+	}
+
+	// A password session must still be able to sign out even when trusted
+	// proxy support is configured.
+	login(t, client, ts.URL)
+	res, err = client.Get(ts.URL + "/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := io.ReadAll(res.Body)
+	res.Body.Close()
+	if res.StatusCode != 200 || !strings.Contains(string(body), "sign out") {
+		t.Fatalf("password dashboard status=%d missing sign out", res.StatusCode)
+	}
+}
+
+func TestTrustedProxyRequiresTrustedPeer(t *testing.T) {
+	cfg := adminTestConfig(t)
+	cfg.AdminTrustedHeader = "X-OneGate-User"
+	cfg.AdminTrustedSecretHeader = "X-Hook-Proxy-Secret"
+	cfg.AdminTrustedSecret = "trusted-proxy-secret-123456789"
+	cfg.AdminTrustedUsers = []string{"roger@bergling.net"}
+	// The test client connects from 127.0.0.1, which is not in this prefix.
+	cfg.AdminTrustedCIDRs = []netip.Prefix{netip.MustParsePrefix("192.0.2.0/24")}
+	ts, _ := newAdminTestServer(t, cfg)
+	client := newClient()
+
+	req, _ := http.NewRequest("GET", ts.URL+"/", nil)
+	req.Header.Set("X-OneGate-User", "roger@bergling.net")
+	req.Header.Set("X-Hook-Proxy-Secret", "trusted-proxy-secret-123456789")
+	res, err := client.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if res.StatusCode != http.StatusSeeOther || !strings.HasPrefix(res.Header.Get("Location"), "/login") {
+		t.Fatalf("untrusted peer status=%d location=%q", res.StatusCode, res.Header.Get("Location"))
+	}
+}
+
+func TestTrustedProxyDoesNotReuseDifferentPasswordSession(t *testing.T) {
+	cfg := adminTestConfig(t)
+	cfg.AdminTrustedHeader = "X-OneGate-User"
+	cfg.AdminTrustedSecretHeader = "X-Hook-Proxy-Secret"
+	cfg.AdminTrustedSecret = "trusted-proxy-secret-123456789"
+	cfg.AdminTrustedUsers = []string{"roger@bergling.net"}
+	cfg.AdminTrustedCIDRs = []netip.Prefix{netip.MustParsePrefix("127.0.0.0/8")}
+	ts, _ := newAdminTestServer(t, cfg)
+	client := newClient()
+
+	login(t, client, ts.URL)
+
+	req, _ := http.NewRequest("GET", ts.URL+"/", nil)
+	req.Header.Set("X-OneGate-User", "roger@bergling.net")
+	req.Header.Set("X-Hook-Proxy-Secret", "trusted-proxy-secret-123456789")
+	res, err := client.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := io.ReadAll(res.Body)
+	res.Body.Close()
+	if res.StatusCode != 200 || !strings.Contains(string(body), "roger@bergling.net") {
+		t.Fatalf("trusted identity not applied: status=%d", res.StatusCode)
+	}
+}

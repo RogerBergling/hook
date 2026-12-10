@@ -496,6 +496,53 @@ local WebAuthn RP ID for local development.
 
 *Screenshots use a local demo instance and documentation IP addresses only.*
 
+### Trusted proxy SSO (OneGate)
+
+If an SSO reverse proxy such as OneGate has already authenticated the user, hook
+can accept that identity and skip its own login page. This is opt-in and is only
+trusted when **all** of these are true:
+
+1. The socket peer is in `ADMIN_TRUSTED_CIDRS`.
+2. The request carries the configured user header with a value listed in
+   `ADMIN_TRUSTED_USERS`.
+3. The request carries the shared-secret header and it matches
+   `ADMIN_TRUSTED_SECRET` in constant time.
+
+`ADMIN_ALLOWED_CIDRS` still applies first. Without the trusted headers, the
+normal password/passkey login remains available as a fallback.
+
+```dotenv
+ADMIN_TRUSTED_HEADER=X-OneGate-User
+ADMIN_TRUSTED_USERS=roger@example.com
+ADMIN_TRUSTED_SECRET_HEADER=X-Hook-Proxy-Secret
+ADMIN_TRUSTED_SECRET=<openssl rand -base64 48>
+ADMIN_TRUSTED_CIDRS=192.0.2.10/32
+```
+
+Configure OneGate to send both headers on requests forwarded to the admin
+listener:
+
+```text
+X-OneGate-User: roger@example.com
+X-Hook-Proxy-Secret: <same ADMIN_TRUSTED_SECRET>
+```
+
+Points to get right:
+
+- `ADMIN_TRUSTED_CIDRS` must contain the **proxy's** source IP, not the client
+  IP. For OneGate at `192.168.4.10`, use `192.168.4.10/32`.
+- The proxy must strip or overwrite any client-supplied `X-OneGate-User` and
+  `X-Hook-Proxy-Secret` headers. Otherwise a client could forge them.
+- Hook creates a normal server-side session on the first trusted request. The
+  UI hides **sign out** because signing out of hook would not end the OneGate
+  session.
+- Header names must start with `X-`; the user and secret header names must
+  differ.
+- If the secret is wrong or the user is not listed, hook returns `403`; it does
+  not silently fall back to password login for that request.
+- Keep `ADMIN_TRUSTED_SECRET` out of source control and rotate it if the proxy
+  configuration is exposed.
+
 ## Admin application
 
 - **Dashboard**: totals, 24-hour activity, top clients/paths, storage, retention.
@@ -539,6 +586,11 @@ the complete annotated set. The most important:
 | `ADMIN_LOGIN_WINDOW` | `15m` | Failure window for the login limiter. |
 | `ADMIN_API_TOKEN` | empty | Optional bearer token for metrics/export/events only. |
 | `ADMIN_ALLOWED_CIDRS` | loopback + private | Socket-peer allowlist for the admin listener. Empty = allow all. |
+| `ADMIN_TRUSTED_HEADER` | empty | Enables trusted proxy SSO; must start with `X-`. |
+| `ADMIN_TRUSTED_USERS` | empty | Comma-separated identities accepted from the proxy. |
+| `ADMIN_TRUSTED_SECRET` | empty | Shared secret, min 24 chars; required when SSO is enabled. |
+| `ADMIN_TRUSTED_SECRET_HEADER` | `X-Hook-Proxy-Secret` | Header carrying the shared secret. |
+| `ADMIN_TRUSTED_CIDRS` | empty | Proxy source addresses; required when SSO is enabled. |
 | `WEBAUTHN_RPID` | empty | Bare admin hostname; empty disables passkeys. |
 | `WEBAUTHN_RP_NAME` | `hook admin` | Name shown by authenticators. |
 | `WEBAUTHN_ORIGINS` | empty | Comma-separated public HTTPS admin origins. |

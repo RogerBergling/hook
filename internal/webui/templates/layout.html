@@ -41,10 +41,12 @@
           <a class="quiet" href="/export?format=json">export JSON</a>
           <a class="quiet" href="/metrics">metrics</a>
           <span class="user">{{.User}}</span>
+          {{if not .TrustedProxy}}
           <form class="logout" method="post" action="/logout">
             <input type="hidden" name="csrf" value="{{.CSRF}}">
             <button class="quiet logout-btn" type="submit">sign out</button>
           </form>
+          {{end}}
         </div>
       </header>
       <main id="content" class="content">

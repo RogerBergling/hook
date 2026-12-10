@@ -11,6 +11,7 @@ import (
 	"html/template"
 	"io"
 	"net/http"
+	"net/netip"
 	"strings"
 	"sync"
 	"time"
@@ -33,6 +34,7 @@ const (
 )
 
 type authContextKey struct{}
+type trustedProxyContextKey struct{}
 
 func sessionFrom(r *http.Request) *model.AdminSession {
 	s, _ := r.Context().Value(authContextKey{}).(*model.AdminSession)
@@ -41,6 +43,15 @@ func sessionFrom(r *http.Request) *model.AdminSession {
 
 func withSession(r *http.Request, session *model.AdminSession) *http.Request {
 	return r.WithContext(context.WithValue(r.Context(), authContextKey{}, session))
+}
+
+func trustedProxyFrom(r *http.Request) bool {
+	v, _ := r.Context().Value(trustedProxyContextKey{}).(bool)
+	return v
+}
+
+func withTrustedProxy(r *http.Request) *http.Request {
+	return r.WithContext(context.WithValue(r.Context(), trustedProxyContextKey{}, true))
 }
 
 func hashToken(token string) string {
@@ -127,7 +138,7 @@ func (s *Server) lookupSession(r *http.Request) (*model.AdminSession, error) {
 	if err != nil {
 		return nil, err
 	}
-	if session.Username != s.cfg.AdminUser {
+	if !strings.EqualFold(session.Username, s.cfg.AdminUser) && !s.trustedUserAllowed(session.Username) {
 		_ = s.store.DeleteAdminSession(r.Context(), session.TokenHash)
 		return nil, store.ErrNotFound
 	}
@@ -655,4 +666,46 @@ func (s *Server) initLoginPage() error {
 	}
 	s.loginPage = page
 	return nil
+}
+
+// trustedIdentity returns the OneGate-authenticated user when the request
+// comes from an allowed proxy and carries the configured secret header.
+func (s *Server) trustedIdentity(r *http.Request) (string, bool, error) {
+	if s.cfg.AdminTrustedHeader == "" {
+		return "", false, nil
+	}
+	peer, err := netip.ParseAddr(peerIP(r.RemoteAddr))
+	if err != nil || !prefixContains(s.cfg.AdminTrustedCIDRs, peer.Unmap()) {
+		return "", false, nil
+	}
+	user := strings.TrimSpace(r.Header.Get(s.cfg.AdminTrustedHeader))
+	if user == "" {
+		return "", false, nil
+	}
+	secret := r.Header.Get(s.cfg.AdminTrustedSecretHeader)
+	if !constantTimeEqual(secret, s.cfg.AdminTrustedSecret) {
+		return "", true, fmt.Errorf("trusted proxy secret mismatch")
+	}
+	if !s.trustedUserAllowed(user) {
+		return "", true, fmt.Errorf("trusted proxy user %q is not allowed", user)
+	}
+	return user, true, nil
+}
+
+func (s *Server) trustedUserAllowed(user string) bool {
+	for _, allowed := range s.cfg.AdminTrustedUsers {
+		if strings.EqualFold(strings.TrimSpace(allowed), user) {
+			return true
+		}
+	}
+	return false
+}
+
+func prefixContains(prefixes []netip.Prefix, addr netip.Addr) bool {
+	for _, prefix := range prefixes {
+		if prefix.Contains(addr) {
+			return true
+		}
+	}
+	return false
 }
