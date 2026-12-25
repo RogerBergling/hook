@@ -701,7 +701,7 @@ token). Pulling a private image on the server requires
 
 ## Development
 
-Requires Go 1.27.4+.
+Requires Go 1.27.5+.
 
 ```bash
 make test          # go test ./...
